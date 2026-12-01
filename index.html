@@ -196,10 +196,12 @@ body.clean #stage{flex:1;border-radius:0}
     <p>ใน OBS กด + → <b>Browser (เบราว์เซอร์)</b> แล้ววางลิงก์นี้ ตั้งขนาด 1920 × 1080</p>
     <div class="row"><input id="outUrl" type="text" readonly placeholder="ยังไม่ได้สร้างลิงก์"><button id="copyUrl" disabled>คัดลอก</button></div>
     <div class="row fill" style="margin-top:6px"><button id="makeLink">🔗 สร้างลิงก์</button><button id="resetLink" disabled>♻️ รีเซ็ตลิงก์</button></div>
-    <p><small>ปิดโปรแกรมแล้วลิงก์หยุดทำงาน · เปิดใหม่ในเครื่องเดิม IP เดิม กดสร้างจะได้ลิงก์เดิม · รีเซ็ตแล้วลิงก์ก่อนหน้าใช้ไม่ได้ จนกว่าจะปิดเปิดโปรแกรมใหม่</small></p>
+    <p id="linkStatus"></p>
+    <p><small id="linkHelp">ปิดโปรแกรมแล้วลิงก์หยุดทำงาน · เปิดใหม่ในเครื่องเดิม IP เดิม กดสร้างจะได้ลิงก์เดิม · รีเซ็ตแล้วลิงก์ก่อนหน้าใช้ไม่ได้ จนกว่าจะปิดเปิดโปรแกรมใหม่</small></p>
     <p><small>ไฟล์ในเครื่อง: เห็นคลิปพร้อมลายเส้น · สมุด: เห็นหน้ากระดาษ · YouTube: ส่งเฉพาะลายเส้นพื้นโปร่งใส · ลิงก์นี้ไม่ส่งเสียง · ห้ามย่อหน้าต่างโปรแกรม</small></p>
   </div>
-  <p id="linkNo">ลิงก์สำหรับ OBS ใช้ได้เมื่อเปิดด้วย <b>ReplayStudio.exe</b> บนคอม Windows เครื่องเดียวกับ OBS<br>บนอุปกรณ์อื่น ใช้ "จอสะอาด" แล้วอัดหน้าจอหรือแชร์หน้าจอแทน<br><a href="downloads/ReplayStudio-windows.zip" download style="display:inline-block;margin-top:10px;color:#8bb8ff">⬇ ดาวน์โหลดโปรแกรมสำหรับ Windows (ZIP)</a></p>
+  <p id="linkNo">ลิงก์สำหรับ OBS ใช้ได้เมื่อเปิดด้วย <b>ReplayStudio.exe</b> บนคอม Windows เครื่องเดียวกับ OBS<br>บนอุปกรณ์อื่น ใช้ "จอสะอาด" แล้วอัดหน้าจอหรือแชร์หน้าจอแทน</p>
+  <p><a href="downloads/ReplayStudio-windows.zip" download style="color:#8ab4ff">⬇ ดาวน์โหลดโปรแกรมสำหรับ Windows (ZIP)</a></p>
   <div class="row fill"><button id="cleanBtn">🖥️ จอสะอาด (ซ่อนปุ่ม)</button><button id="closeDialog">ปิด</button></div>
 </div></div>
 <button id="exitClean" class="hidden" aria-label="ออกจากจอสะอาด">✕</button>
@@ -383,7 +385,7 @@ const fmt = s => {
   s = Math.floor(s || 0); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,'0');
   return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`;
 };
-setInterval(() => {
+const uiTimer = setInterval(() => {
   const d = duration(), t = now();
   if(!seeking) $('seek').value = d ? t / d * 1000 : 0;
   $('time').textContent = fmt(t) + ' / ' + fmt(d);
@@ -809,11 +811,23 @@ $('copyUrl').onclick = () => {
 };
 video.addEventListener('seeked', () => frameDirty = true);
 video.addEventListener('loadeddata', () => frameDirty = true);
+const liveFile = () => !board && source === 'file' && video.videoWidth > 0 && video.readyState >= 2;
+async function renderFrame(out, maxWidth){
+  const isFile = liveFile();
+  const ratio = board ? 297/210 : isFile ? video.videoWidth/video.videoHeight : 16/9;
+  const w = board ? Math.round(maxWidth*1.25) : isFile ? Math.min(maxWidth, video.videoWidth) : maxWidth, h = Math.round(w/ratio);
+  if(out.width !== w || out.height !== h){ out.width = w; out.height = h; }
+  compose(out, draft ? [...shapes, draft] : shapes, board ? 'paper' : isFile ? 'video' : null);
+  const type = board || isFile ? 'image/jpeg' : 'image/png';
+  const blob = await new Promise(ok => out.toBlob(ok, type, .8));
+  return {blob, type};
+}
 async function startOutput(){
-  if(!['localhost','127.0.0.1'].includes(location.hostname)) return;
+  const local = ['localhost','127.0.0.1'].includes(location.hostname);
+  if(!local) return startWebLink();
   const info = async () => { const r = await fetch('/info', {cache:'no-store'}); return r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null; };
-  let state; try{ state = await info(); }catch{ return; }
-  if(!state?.output) return;
+  let state; try{ state = await info(); }catch{ return startWebLink(); }
+  if(!state?.output) return startWebLink();
   const showLink = url => {
     $('outUrl').value = url; $('copyUrl').disabled = $('resetLink').disabled = !url;
     $('makeLink').disabled = !!url; $('copyUrl').textContent = 'คัดลอก';
@@ -838,15 +852,10 @@ async function startOutput(){
       }
       if(!watching) wait = 500;
       else{
-        const isFile = !board && source === 'file' && video.videoWidth && video.readyState >= 2;
+        const isFile = liveFile();
         if(frameDirty || (isFile && video.currentTime !== lastTime)){
           frameDirty = false; if(isFile) lastTime = video.currentTime;
-          const ratio = board ? 297/210 : isFile ? video.videoWidth/video.videoHeight : 16/9;
-          const w = board ? 1600 : isFile ? Math.min(1280, video.videoWidth) : 1280, h = Math.round(w/ratio);
-          if(out.width !== w || out.height !== h){ out.width = w; out.height = h; }
-          compose(out, draft ? [...shapes, draft] : shapes, board ? 'paper' : isFile ? 'video' : null);
-          const type = board || isFile ? 'image/jpeg' : 'image/png';
-          const blob = await new Promise(ok => out.toBlob(ok, type, .85));
+          const {blob, type} = await renderFrame(out, 1280);
           await fetch('/frame', {method:'POST', headers:{'Content-Type':type}, body:blob});
         }
       }
@@ -855,7 +864,123 @@ async function startOutput(){
   };
   tick();
 }
-startOutput();
+/* ---------- ลิงก์ชั่วคราวของรุ่นเว็บ (WebRTC) ไม่บันทึกรหัสลงเครื่อง ---------- */
+const PEER_SRC = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+let peerScript;
+function loadPeer(){
+  if(window.Peer) return Promise.resolve();
+  return peerScript ||= new Promise((ok, fail) => {
+    const el = document.createElement('script');
+    el.src = PEER_SRC; el.onload = ok;
+    el.onerror = () => { peerScript = null; el.remove(); fail(new Error('load')); };
+    document.head.appendChild(el);
+  });
+}
+const secretId = () => 'slg-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+function startWebLink(){
+  if(!location.protocol.startsWith('http')) return;
+  let peer = null, run = 0;
+  const viewers = new Map(), out = document.createElement('canvas');
+  const status = text => $('linkStatus').textContent = text;
+  const count = () => status(viewers.size ? `🟢 มีหน้ารับภาพต่ออยู่ ${viewers.size} หน้า` : '🟡 ลิงก์พร้อมแล้ว รอหน้ารับภาพ');
+  function ui(url, busy){
+    $('outUrl').value = url; $('copyUrl').disabled = !url;
+    $('makeLink').disabled = busy || !!url; $('resetLink').disabled = !url;
+    $('copyUrl').textContent = 'คัดลอก';
+  }
+  function stop(){ run++; viewers.clear(); if(peer){ peer.destroy(); peer = null; } ui('', false); }
+  async function create(){
+    stop(); const mine = run; ui('', true); status('⏳ กำลังสร้างลิงก์…');
+    try{ await loadPeer(); }catch{ ui('', false); return status('⚠️ โหลดตัวสร้างลิงก์ไม่ได้ ตรวจอินเทอร์เน็ต'); }
+    if(mine !== run) return;
+    const id = secretId();
+    peer = new Peer(id, window.PEER_OPTIONS || {});
+    peer.on('open', () => {
+      if(mine !== run) return;
+      ui(location.origin + location.pathname + '?view=' + id, false); count();
+    });
+    peer.on('connection', conn => {
+      const v = {busy:true, seen:null, sent:0};
+      conn.on('open', () => { viewers.set(conn, v); v.busy = false; count(); });
+      // หน้ารับตอบกลับเมื่อวาดเสร็จ จึงส่งภาพถัดไป ภาพจะไม่ค้างสะสม
+      conn.on('data', () => v.busy = false);
+      const gone = () => { if(viewers.delete(conn) && mine === run) count(); };
+      conn.on('close', gone); conn.on('error', gone);
+    });
+    // เน็ตหลุดจากตัวจับคู่: ต่อกลับด้วยรหัสเดิมตราบที่ยังเปิดหน้าอยู่
+    peer.on('disconnected', () => { const p = peer; setTimeout(() => { if(mine === run && p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); });
+    peer.on('error', e => {
+      if(mine !== run) return;
+      if(!$('outUrl').value){ stop(); }
+      status('⚠️ เชื่อมต่อมีปัญหา (' + e.type + ')');
+    });
+  }
+  $('makeLink').onclick = create;
+  $('resetLink').onclick = () => { if(confirm('รีเซ็ตลิงก์? ต้องวางลิงก์ใหม่ใน OBS')) create(); };
+  $('linkHelp').textContent = 'ลิงก์ชั่วคราว: ปิดแอป โหลดหน้าใหม่ หรือรีเซ็ต แล้วลิงก์เดิมใช้ไม่ได้ · ต้องต่ออินเทอร์เน็ต · เปิดแอปนี้ค้างไว้บนจอ · ไม่ส่งเสียง · อย่าให้คนอื่นเห็นลิงก์';
+  $('linkYes').classList.remove('hidden'); $('linkNo').classList.add('hidden');
+  ui('', false);
+
+  let version = 0, lastTime = -1, frame = null, frameVersion = -1;
+  async function tick(){
+    try{
+      if(viewers.size){
+        if(frameDirty || (liveFile() && video.currentTime !== lastTime)){ frameDirty = false; lastTime = video.currentTime; version++; }
+        const waiting = [...viewers].filter(([, v]) => !v.busy && (v.seen !== version || performance.now() - v.sent > 3000));
+        if(waiting.length){
+          if(frameVersion !== version){
+            const wanted = version, {blob, type} = await renderFrame(out, 960);
+            frame = {type, data:await blob.arrayBuffer()}; frameVersion = wanted;
+          }
+          for(const [conn, v] of waiting){ v.busy = true; v.seen = frameVersion; v.sent = performance.now(); conn.send(frame); }
+        }
+      }
+    }catch{ frameDirty = true; }
+    setTimeout(tick, viewers.size ? 40 : 300);
+  }
+  tick();
+}
+
+/* ---------- หน้ารับภาพ: เปิดจากลิงก์ ?view=... ---------- */
+async function startViewer(id){
+  clearInterval(uiTimer);
+  document.title = 'Replay Output';
+  document.documentElement.style.background = 'transparent';
+  document.body.style.cssText = 'margin:0;background:transparent;overflow:hidden';
+  document.body.innerHTML = '<canvas id="view" width="1280" height="720" style="width:100%;height:100%;object-fit:contain;display:block"></canvas><div id="note" style="position:fixed;left:8px;bottom:8px;color:#fff;background:#000a;padding:4px 10px;border-radius:8px;font:14px system-ui"></div>';
+  const view = $('view'), x = view.getContext('2d'), note = text => { $('note').textContent = text; $('note').hidden = !text; };
+  const clear = () => x.clearRect(0,0,view.width,view.height);
+  note('กำลังเชื่อมต่อ…');
+  try{ await loadPeer(); }catch{ note('โหลดไม่ได้ ตรวจอินเทอร์เน็ต'); return setTimeout(() => location.reload(), 5000); }
+  let peer, timer;
+  function retry(){
+    clear(); note('รอแอปต้นทาง… (ลิงก์อาจถูกรีเซ็ตหรือปิดแล้ว)');
+    if(timer) return;
+    timer = setTimeout(() => { timer = null; connect(); }, 3000);
+  }
+  function connect(){
+    if(peer) peer.destroy();
+    const mine = peer = new Peer(window.PEER_OPTIONS || {});
+    const fail = () => { if(mine === peer) retry(); };
+    mine.on('error', fail);
+    mine.on('open', () => {
+      const conn = mine.connect(id, {reliable:true});
+      const giveUp = setTimeout(() => { if(!conn.open) fail(); }, 10000);
+      conn.on('data', async m => {
+        const img = await createImageBitmap(new Blob([m.data], {type:m.type}));
+        if(mine !== peer) return;
+        if(view.width !== img.width || view.height !== img.height){ view.width = img.width; view.height = img.height; }
+        clear(); x.drawImage(img,0,0); img.close(); note(''); conn.send('ok');
+      });
+      conn.on('close', () => { clearTimeout(giveUp); fail(); });
+      conn.on('error', fail);
+    });
+  }
+  connect();
+}
+
+const viewId = new URLSearchParams(location.search).get('view');
+if(viewId) startViewer(viewId); else startOutput();
 
 /* ---------- คีย์ลัด (ใช้ e.code จึงใช้ได้แม้แป้นเป็นภาษาไทย) ---------- */
 document.addEventListener('keydown', e => {
@@ -886,7 +1011,7 @@ function stepRate(d){
 setRate(1);
 
 /* ---------- ใช้งานออฟไลน์ ---------- */
-if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+if(!viewId && 'serviceWorker' in navigator && location.protocol.startsWith('http')){
   $('offline').textContent = '⏳';
   navigator.serviceWorker.register('sw.js')
     .then(() => navigator.serviceWorker.ready)
