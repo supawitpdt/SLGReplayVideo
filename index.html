@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>ReplayVideo by SLG Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ReplayVideo by SLG Studio">
+<meta name="theme-color" content="#0e1117">
+<style>
+:root{--bg:#0e1117;--panel:#171c26;--btn:#252c3a;--text:#e8ecf4;--muted:#939db0;--accent:#4f8cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Noto Sans Thai",sans-serif}
+main{max-width:1100px;margin:auto;padding:12px}
+.panel{background:var(--panel);border-radius:10px;padding:10px;margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,.file{background:var(--btn);color:var(--text);border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;touch-action:manipulation}
+button:hover,.file:hover{border-color:var(--accent)}
+button.on{background:var(--accent);color:#fff}
+input[type=text]{flex:1;min-width:180px;background:#0b0e13;color:var(--text);border:1px solid #303849;border-radius:8px;padding:9px;font:inherit}
+select{background:var(--btn);color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit}
+.label{color:var(--muted);min-width:64px}
+#player{margin-top:10px}
+#stage{height:min(56.25vw,68vh,605px);min-height:200px;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;position:relative}
+#box{position:relative;flex:none}
+#box video,#ytWrap,#ytWrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#canvas.drawing{cursor:crosshair}
+#canvas.through{pointer-events:none}
+#badge{max-width:95%;overflow:hidden;text-overflow:ellipsis;position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000b;padding:4px 14px;border-radius:20px;pointer-events:none;display:none;white-space:nowrap}
+#empty{position:absolute;color:var(--muted);text-align:center;padding:16px;pointer-events:none}
+#seek{flex:1;min-width:120px;accent-color:var(--accent)}
+#color{width:40px;height:36px;border:0;background:none;padding:0}
+#player:fullscreen,#player.full{background:var(--bg);margin:0;padding:6px;display:flex;flex-direction:column;overflow:auto}
+#player.full{position:fixed;inset:0;z-index:10}
+#player:fullscreen #stage,#player.full #stage{flex:1 0 45vh;height:auto}
+.hidden{display:none!important}
+/* มือถือแนวตั้ง: จอวิดีโอค้างด้านบน เลื่อนหาปุ่มได้โดยยังเห็นคลิป */
+@media (max-width:700px) and (orientation:portrait){
+  main{padding:8px}
+  #player:not(.full):not(:fullscreen) #stage{position:sticky;top:0;z-index:5;border-radius:0}
+  button,.file{padding:8px 10px}
+  input[type=text],select{font-size:16px}
+}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:20px;margin:0 0 10px">ReplayVideo <span style="font-size:14px;color:var(--muted);font-weight:400">by SLG Studio</span></h1>
+  <div class="panel row" style="margin-top:0">
+    <label class="file">📁 เปิดไฟล์วิดีโอ<input id="file" type="file" accept="video/*,.mkv" hidden></label>
+    <input id="url" type="text" placeholder="วางลิงก์ YouTube ที่นี่">
+    <button id="loadYt">▶ เปิด YouTube</button>
+  </div>
+
+  <div id="player">
+    <div id="stage">
+      <div id="box">
+        <video id="video" playsinline preload="metadata" class="hidden"></video>
+        <div id="ytWrap" class="hidden"><div id="yt"></div></div>
+        <canvas id="canvas"></canvas>
+      </div>
+      <div id="empty">เปิดไฟล์วิดีโอ (หรือลากมาวาง) หรือวางลิงก์ YouTube</div>
+      <div id="badge"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งวิดีโอ">
+        <span id="time">0:00 / 0:00</span>
+      </div>
+      <div class="row">
+        <button data-skip="-5">⏪ 5 วิ</button>
+        <button data-skip="-3">◀ 3 วิ</button>
+        <button id="play">▶ เล่น</button>
+        <button data-skip="3">3 วิ ▶</button>
+        <button data-skip="5">5 วิ ⏩</button>
+        <button id="mute">🔊</button>
+        <button id="full">⛶ เต็มจอ</button>
+        <button id="through" class="hidden">👆 แตะ YouTube โดยตรง</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row" id="speeds"><span class="label">ความเร็ว</span></div>
+      <div class="row" style="margin-top:8px">
+        <button id="hold">⚡ กดค้างเพื่อเร่ง</button>
+        <span>เร่งเป็น</span>
+        <select id="holdRate"><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2" selected>2x</option></select>
+        <small>หรือกดค้างบนจอวิดีโอ / ปุ่ม Space</small>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row"><span class="label">โหมด</span>
+        <button data-tool="watch" class="on">🎬 ดูวิดีโอ</button>
+      </div>
+      <div class="row" style="margin-top:8px"><span class="label">✏️ เขียน</span>
+        <button data-tool="pen">ปากกา</button>
+        <button data-tool="marker">ไฮไลต์</button>
+        <button data-tool="text">ข้อความ</button>
+        <button data-tool="eraser">🧽 ยางลบ</button>
+        <select id="eraseMode" aria-label="แบบยางลบ"><option value="part">ลบเฉพาะจุด</option><option value="whole">ลบทั้งเส้น</option></select>
+      </div>
+      <div class="row" style="margin-top:8px"><span class="label">📐 รูปทรง</span>
+        <button data-tool="line">╱ เส้น</button>
+        <button data-tool="arrow">➜ ลูกศร</button>
+        <button data-tool="rect">▭ สี่เหลี่ยม</button>
+        <button data-tool="ellipse">◯ วงรี</button>
+        <button data-tool="circle">⦿ วงกลมรัศมี</button>
+        <button data-tool="triangle">△ สามเหลี่ยม</button>
+        <button data-tool="diamond">◇ ข้าวหลามตัด</button>
+        <button data-tool="pentagon">⬠ ห้าเหลี่ยม</button>
+        <button data-tool="hexagon">⬡ หกเหลี่ยม</button>
+        <button data-tool="star">☆ ดาว</button>
+        <button data-tool="move">✋ ย้ายรูป</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="color" type="color" value="#ff3b30" aria-label="สี">
+        <label>ขนาด <input id="size" type="range" min="1" max="20" value="4"></label>
+        <label><input id="fill" type="checkbox"> เติมสี</label>
+        <label><input id="dash" type="checkbox"> เส้นประ</label>
+        <label><input id="autoPause" type="checkbox" checked> หยุดวิดีโอตอนเขียน</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="undo">↶ ย้อนกลับ</button>
+        <button id="redo">↷ ทำซ้ำ</button>
+        <button id="clear">🗑 ล้างทั้งหมด</button>
+        <button id="snap">📸 บันทึกภาพ</button>
+      </div>
+    </div>
+  </div>
+
+  <p><small id="offline"></small></p>
+  <p><small>คีย์ลัด: Space แตะ = เล่น/หยุด, กดค้าง = เร่ง · ← → = 5 วิ · A D = 3 วิ · ↑ ↓ = ปรับความเร็ว · F = เต็มจอ · Esc = กลับโหมดดู · Ctrl+Z / Ctrl+Y = ย้อน/ทำซ้ำ</small></p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d'), box = $('box'), stage = $('stage');
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+let source = null, yt = null, ytReady = false, ytPlaying = false, aspect = 16/9;
+let rate = 1, tool = 'watch', objectUrl = null;
+
+/* ---------- ตัวควบคุมกลาง (ไฟล์ / YouTube) ---------- */
+const ready = () => source === 'file' || (source === 'yt' && ytReady);
+const playing = () => ready() && (source === 'file' ? !video.paused : ytPlaying);
+const now = () => !ready() ? 0 : source === 'file' ? video.currentTime : yt.getCurrentTime();
+const duration = () => !ready() ? 0 : (source === 'file' ? video.duration : yt.getDuration()) || 0;
+function play(){ if(!ready()) return; if(source === 'file') video.play().catch(()=>{}); else yt.playVideo(); }
+function pause(){ if(!ready()) return; if(source === 'file') video.pause(); else yt.pauseVideo(); }
+const toggle = () => playing() ? pause() : play();
+function seekTo(t){
+  if(!ready()) return;
+  const d = duration();
+  t = Math.max(0, d ? Math.min(t, d) : t);
+  if(source === 'file') video.currentTime = t; else yt.seekTo(t, true);
+}
+function skip(s){ if(!ready()) return; seekTo(now() + s); flash((s > 0 ? '⏩ +' : '⏪ ') + s + ' วิ'); }
+function applyRate(r){
+  if(!ready()) return;
+  if(source === 'file') video.playbackRate = r; else yt.setPlaybackRate(r);
+}
+function setRate(r){
+  rate = r; if(!holding) applyRate(r);
+  document.querySelectorAll('[data-rate]').forEach(b => b.classList.toggle('on', +b.dataset.rate === r));
+}
+RATES.forEach(r => {
+  const b = document.createElement('button');
+  b.textContent = r + 'x'; b.dataset.rate = r; b.onclick = () => setRate(r);
+  $('speeds').appendChild(b);
+});
+
+let flashTimer;
+function flash(msg, keep){
+  clearTimeout(flashTimer);
+  $('badge').textContent = msg; $('badge').style.display = 'block';
+  if(!keep) flashTimer = setTimeout(() => $('badge').style.display = 'none', 1200);
+}
+
+/* ---------- เปิดวิดีโอ ---------- */
+function showSource(s){
+  endPress(false);
+  source = s;
+  video.classList.toggle('hidden', s !== 'file');
+  $('ytWrap').classList.toggle('hidden', s !== 'yt');
+  $('through').classList.toggle('hidden', s !== 'yt');
+  $('empty').classList.add('hidden');
+  setThrough(false);
+  shapes = []; redoStack = []; history = []; draft = null; redraw();
+}
+function openFile(f){
+  if(!f) return;
+  if(yt && ytReady) yt.pauseVideo();
+  if(objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = URL.createObjectURL(f);
+  showSource('file'); video.src = objectUrl; aspect = 16/9; fit();
+}
+video.onloadedmetadata = () => { aspect = (video.videoWidth / video.videoHeight) || 16/9; fit(); applyRate(rate); };
+video.onerror = () => { if(source === 'file') flash('เปิดคลิปนี้ไม่ได้ ให้แปลงเป็น MP4 (H.264 + AAC) ก่อน', true); };
+video.onplaying = () => $('badge').style.display = holding ? 'block' : 'none';
+$('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+stage.ondragover = e => e.preventDefault();
+stage.ondrop = e => { e.preventDefault(); openFile(e.dataTransfer.files[0]); };
+
+function parseYouTube(text){
+  text = text.trim();
+  if(/^[\w-]{11}$/.test(text)) return {id:text, start:0};
+  try{
+    const u = new URL(/^https?:/i.test(text) ? text : 'https://' + text);
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+    let id = null;
+    if(host === 'youtu.be') id = u.pathname.split('/')[1];
+    else if(host === 'youtube.com' || host === 'youtube-nocookie.com')
+      id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})/) || [])[1];
+    if(!/^[\w-]{11}$/.test(id || '')) return null;
+    const t = u.searchParams.get('t') || u.searchParams.get('start') || '';
+    const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/) || [];
+    return {id, start:(+m[1]||0)*3600 + (+m[2]||0)*60 + (+m[3]||0)};
+  }catch{ return null; }
+}
+let apiPromise;
+function loadApi(){
+  return apiPromise ||= new Promise((ok, fail) => {
+    window.onYouTubeIframeAPIReady = ok;
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => { apiPromise = null; s.remove(); fail(); };
+    document.head.appendChild(s);
+  });
+}
+async function openYouTube(){
+  const info = parseYouTube($('url').value);
+  if(!info) return flash('ลิงก์ YouTube ไม่ถูกต้อง');
+  if(location.protocol === 'file:') alert('จะเล่น YouTube ให้ปิดหน้านี้ แล้วเปิดโปรแกรมด้วยไฟล์ start-windows.bat\n(เปิดตรง ๆ อาจขึ้น Error 153) ส่วนไฟล์วิดีโอในเครื่องใช้หน้านี้ได้เลย');
+  video.pause();
+  showSource('yt'); aspect = 16/9; fit(); flash('กำลังโหลด YouTube…', true);
+  try{ await loadApi(); }catch{ return flash('โหลด YouTube ไม่ได้ (หน้านี้อาจบล็อก หรือเน็ตมีปัญหา)', true); }
+  if(yt){
+    if(ytReady){ yt.loadVideoById({videoId:info.id, startSeconds:info.start}); applyRate(rate); $('badge').style.display = 'none'; }
+    return;
+  }
+  const vars = {controls:0, disablekb:1, playsinline:1, rel:0, fs:0, start:info.start};
+  if(location.protocol.startsWith('http')) vars.origin = location.origin;
+  yt = new YT.Player('yt', {
+    width:'100%', height:'100%', videoId:info.id, playerVars:vars,
+    events:{
+      onReady(){ ytReady = true; if(source === 'yt'){ applyRate(rate); $('badge').style.display = 'none'; } },
+      onStateChange(e){ ytPlaying = e.data === 1 || e.data === 3; if(e.data === 1 && !holding) applyRate(rate); },
+      onError(e){ flash([101,150].includes(e.data) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'YouTube เล่นไม่ได้ (Error ' + e.data + ')', true); }
+    }
+  });
+}
+$('loadYt').onclick = openYouTube;
+$('url').onkeydown = e => { if(e.key === 'Enter') openYouTube(); };
+
+function setThrough(on){
+  canvas.classList.toggle('through', on);
+  $('through').classList.toggle('on', on);
+}
+$('through').onclick = () => {
+  const on = !canvas.classList.contains('through');
+  if(on) setTool('watch');
+  setThrough(on);
+};
+
+/* ---------- ปุ่มควบคุม ---------- */
+document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => skip(+b.dataset.skip));
+$('play').onclick = toggle;
+$('mute').onclick = () => {
+  if(!ready()) return;
+  let muted;
+  if(source === 'file') muted = video.muted = !video.muted;
+  else { muted = !yt.isMuted(); muted ? yt.mute() : yt.unMute(); }
+  $('mute').textContent = muted ? '🔇' : '🔊';
+};
+let seeking = false;
+$('seek').oninput = e => { seeking = true; seekTo(e.target.value / 1000 * duration()); };
+$('seek').onchange = () => seeking = false;
+const fmt = s => {
+  s = Math.floor(s || 0); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,'0');
+  return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`;
+};
+setInterval(() => {
+  const d = duration(), t = now();
+  if(!seeking) $('seek').value = d ? t / d * 1000 : 0;
+  $('time').textContent = fmt(t) + ' / ' + fmt(d);
+  $('play').textContent = playing() ? '⏸ หยุด' : '▶ เล่น';
+}, 200);
+
+function toggleFull(){
+  const p = $('player');
+  if(document.fullscreenElement) document.exitFullscreen();
+  else if(p.classList.contains('full')) p.classList.remove('full');
+  else if(p.requestFullscreen) p.requestFullscreen().catch(() => p.classList.add('full'));
+  else p.classList.add('full');
+  setTimeout(fit, 100);
+}
+$('full').onclick = toggleFull;
+
+/* ---------- กดค้างเพื่อเร่ง ---------- */
+let pressed = null, holdTimer = null, holding = false, wasPaused = false;
+function startPress(who){
+  if(pressed || !ready()) return;
+  pressed = who;
+  holdTimer = setTimeout(() => {
+    holding = true; wasPaused = !playing();
+    applyRate(+$('holdRate').value); play();
+    flash('⚡ เร่ง ' + $('holdRate').value + 'x', true);
+  }, who === 'button' ? 0 : 300);
+}
+function endPress(tapToggles){
+  if(!pressed) return;
+  const who = pressed; pressed = null; clearTimeout(holdTimer);
+  if(holding){
+    holding = false; applyRate(rate); if(wasPaused) pause();
+    $('badge').style.display = 'none';
+  } else if(tapToggles && who !== 'button') toggle();
+}
+const holdBtn = $('hold');
+holdBtn.onpointerdown = e => { if(e.button) return; holdBtn.setPointerCapture(e.pointerId); holdBtn.classList.add('on'); startPress('button'); };
+holdBtn.onpointerup = holdBtn.onpointercancel = holdBtn.onlostpointercapture = () => { holdBtn.classList.remove('on'); if(pressed === 'button') endPress(false); };
+holdBtn.oncontextmenu = canvas.oncontextmenu = e => e.preventDefault();
+holdBtn.style.cssText = 'touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
+window.addEventListener('blur', () => endPress(false));
+
+/* ---------- วาดและรูปทรง ---------- */
+let shapes = [], history = [], redoStack = [], draft = null, drag = null, activePointer = null;
+const copy = () => JSON.parse(JSON.stringify(shapes));
+function remember(){ history.push(copy()); if(history.length > 100) history.shift(); redoStack = []; }
+function undo(){ if(!history.length) return; redoStack.push(copy()); shapes = history.pop(); redraw(); }
+function redo(){ if(!redoStack.length) return; history.push(copy()); shapes = redoStack.pop(); redraw(); }
+$('undo').onclick = undo; $('redo').onclick = redo;
+$('clear').onclick = () => { if(shapes.length){ remember(); shapes = []; redraw(); } };
+
+function setTool(t){
+  endPress(false); tool = t;
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  canvas.classList.toggle('drawing', t !== 'watch');
+  if(t !== 'watch') setThrough(false);
+}
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$('eraseMode').onchange = () => { setTool('eraser'); $('eraseMode').blur(); };
+
+function fit(){
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const w = Math.min(W, H * aspect), h = w / aspect;
+  box.style.width = w + 'px'; box.style.height = h + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  redraw();
+}
+new ResizeObserver(fit).observe(stage);
+
+// พิกัดเก็บเป็นสัดส่วน 0-1 รูปจึงไม่เลื่อนเมื่อย่อ/ขยายจอ
+function drawShape(c, s, W, H){
+  const P = s.pts.map(p => [p[0]*W, p[1]*H]);
+  const [x1,y1] = P[0], [x2,y2] = P[P.length-1];
+  const lw = s.size * W / 1000;
+  c.save();
+  c.strokeStyle = c.fillStyle = s.color; c.lineWidth = lw; c.lineCap = c.lineJoin = 'round';
+  if(s.dash) c.setLineDash([lw*3, lw*2.5]);
+  if(s.type === 'marker'){ c.globalAlpha = .35; c.lineWidth = lw*5; }
+  if(s.type === 'eraser'){ c.globalCompositeOperation = 'destination-out'; c.lineWidth = lw*6; c.setLineDash([]); }
+  const finish = () => {
+    if(s.fill){ c.save(); c.globalAlpha = .25; c.fill(); c.restore(); }
+    c.stroke();
+  };
+  const poly = pts => { c.beginPath(); pts.forEach((p,i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); finish(); };
+  const cx = (x1+x2)/2, cy = (y1+y2)/2, rx = Math.abs(x2-x1)/2, ry = Math.abs(y2-y1)/2;
+  const regular = (n, inner) => {
+    const count = inner ? n*2 : n;
+    poly(Array.from({length:count}, (_,i) => {
+      const a = -Math.PI/2 + i*2*Math.PI/count, k = inner && i%2 ? inner : 1;
+      return [cx + Math.cos(a)*rx*k, cy + Math.sin(a)*ry*k];
+    }));
+  };
+  switch(s.type){
+    case 'pen': case 'marker': case 'eraser':
+      c.beginPath(); c.moveTo(x1,y1); P.forEach(p => c.lineTo(...p)); c.stroke(); break;
+    case 'line': case 'arrow': {
+      c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke();
+      if(s.type === 'arrow'){
+        const a = Math.atan2(y2-y1, x2-x1), n = Math.max(12, lw*4);
+        c.setLineDash([]); c.beginPath(); c.moveTo(x2,y2);
+        c.lineTo(x2 - n*Math.cos(a-.5), y2 - n*Math.sin(a-.5));
+        c.lineTo(x2 - n*Math.cos(a+.5), y2 - n*Math.sin(a+.5));
+        c.closePath(); c.fill(); c.stroke();
+      } break;
+    }
+    case 'rect': poly([[x1,y1],[x2,y1],[x2,y2],[x1,y2]]); break;
+    case 'ellipse': c.beginPath(); c.ellipse(cx,cy,rx,ry,0,0,Math.PI*2); finish(); break;
+    case 'circle':
+      c.beginPath(); c.arc(x1,y1,Math.hypot(x2-x1,y2-y1),0,Math.PI*2); finish();
+      c.beginPath(); c.arc(x1,y1,lw,0,Math.PI*2); c.fill(); break;
+    case 'triangle': poly([[cx,Math.min(y1,y2)],[Math.max(x1,x2),Math.max(y1,y2)],[Math.min(x1,x2),Math.max(y1,y2)]]); break;
+    case 'diamond': regular(4); break;
+    case 'pentagon': regular(5); break;
+    case 'hexagon': regular(6); break;
+    case 'star': regular(5, .45); break;
+    case 'text':
+      c.font = `bold ${(14 + s.size*3) * W/1000}px system-ui, sans-serif`; c.textBaseline = 'top';
+      c.lineWidth = Math.max(2, 4*W/1000); c.strokeStyle = '#000a'; c.setLineDash([]);
+      c.strokeText(s.text, x1, y1); c.fillText(s.text, x1, y1); break;
+  }
+  c.restore();
+}
+function redraw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  [...shapes, ...(draft ? [draft] : [])].forEach(s => drawShape(ctx, s, canvas.width, canvas.height));
+}
+/* ยางลบทั้งเส้น: วาดทีละรูปลงผืนเล็กตรงปลายยางลบ ถ้ามีสีตรงนั้นแปลว่าแตะโดน */
+const probe = document.createElement('canvas'), probeCtx = probe.getContext('2d', {willReadFrequently:true});
+function touches(i, p){
+  const W = canvas.width, H = canvas.height;
+  const r = Math.ceil(Math.max(8 * (window.devicePixelRatio || 1), +$('size').value * W / 1000 * 2));
+  probe.width = probe.height = r*2;
+  probeCtx.translate(r - p[0]*W, r - p[1]*H);
+  drawShape(probeCtx, shapes[i], W, H);
+  // ส่วนที่เคยลบเฉพาะจุดไปแล้ว ต้องแตะไม่โดน
+  shapes.slice(i+1).filter(s => s.type === 'eraser').forEach(s => drawShape(probeCtx, s, W, H));
+  const data = probeCtx.getImageData(0, 0, r*2, r*2).data;
+  for(let k = 3; k < data.length; k += 4){
+    const n = (k-3)/4, dx = n % (r*2) - r, dy = Math.floor(n / (r*2)) - r;
+    if(data[k] > 20 && dx*dx + dy*dy <= r*r) return true;
+  }
+  return false;
+}
+function eraseWhole(from, to){
+  // ตรวจเป็นช่วงถี่ ๆ ลากเร็วก็ไม่ข้ามเส้น
+  const steps = Math.max(1, Math.ceil(Math.hypot((to[0]-from[0])*canvas.width, (to[1]-from[1])*canvas.height) / 6));
+  for(let n = 0; n <= steps; n++){
+    const p = [from[0] + (to[0]-from[0])*n/steps, from[1] + (to[1]-from[1])*n/steps];
+    for(let i = shapes.length-1; i >= 0; i--){
+      if(shapes[i].type === 'eraser' || !touches(i, p)) continue;
+      if(!drag.saved){ remember(); drag.saved = true; }
+      shapes.splice(i, 1);
+      if(shapes.every(s => s.type === 'eraser')) shapes = [];
+      redraw();
+      break;
+    }
+  }
+}
+function point(e){
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left)/r.width, (e.clientY - r.top)/r.height];
+}
+function hit(s, p){
+  const W = canvas.width, H = canvas.height, pad = 16 * (window.devicePixelRatio || 1);
+  let xs = s.pts.map(q => q[0]*W), ys = s.pts.map(q => q[1]*H);
+  if(s.type === 'circle'){
+    const r = Math.hypot(xs.at(-1)-xs[0], ys.at(-1)-ys[0]);
+    xs = [xs[0]-r, xs[0]+r]; ys = [ys[0]-r, ys[0]+r];
+  }
+  if(s.type === 'text'){
+    ctx.font = `bold ${(14 + s.size*3) * W/1000}px system-ui, sans-serif`;
+    xs.push(xs[0] + ctx.measureText(s.text).width); ys.push(ys[0] + (14 + s.size*3) * W/1000);
+  }
+  const x = p[0]*W, y = p[1]*H;
+  return x >= Math.min(...xs)-pad && x <= Math.max(...xs)+pad && y >= Math.min(...ys)-pad && y <= Math.max(...ys)+pad;
+}
+canvas.onpointerdown = e => {
+  if(e.button || activePointer !== null) return;
+  activePointer = e.pointerId; canvas.setPointerCapture(e.pointerId);
+  if(tool === 'watch') return startPress('screen');
+  if($('autoPause').checked) pause();
+  const p = point(e);
+  const style = {color:$('color').value, size:+$('size').value, fill:$('fill').checked, dash:$('dash').checked};
+  if(tool === 'eraser' && $('eraseMode').value === 'whole'){
+    drag = {erase:p, saved:false}; eraseWhole(p, p);
+  } else if(tool === 'move'){
+    for(let i = shapes.length-1; i >= 0; i--)
+      if(shapes[i].type !== 'eraser' && hit(shapes[i], p)){ drag = {i, last:p, saved:false}; break; }
+  } else if(tool === 'text'){
+    e.preventDefault();
+    // รอให้ปล่อยนิ้วก่อนเปิดกล่องข้อความ
+    draft = null; drag = {text:p, style};
+  } else {
+    draft = {type:tool, pts:[p,p], ...style};
+    if(['pen','marker','eraser'].includes(tool)) draft.pts = [p];
+    redraw();
+  }
+};
+canvas.onpointermove = e => {
+  if(e.pointerId !== activePointer) return;
+  const p = point(e);
+  if(drag && drag.erase){
+    eraseWhole(drag.erase, p); drag.erase = p;
+  } else if(drag && drag.last){
+    if(!drag.saved){ remember(); drag.saved = true; }
+    const dx = p[0]-drag.last[0], dy = p[1]-drag.last[1];
+    shapes[drag.i].pts = shapes[drag.i].pts.map(q => [q[0]+dx, q[1]+dy]);
+    drag.last = p; redraw();
+  } else if(draft){
+    if(['pen','marker','eraser'].includes(draft.type)) draft.pts.push(p); else draft.pts[1] = p;
+    redraw();
+  }
+};
+function pointerEnd(e){
+  if(e.pointerId !== activePointer) return;
+  activePointer = null;
+  if(pressed === 'screen') endPress(e.type === 'pointerup');
+  if(draft){
+    const [a,b] = [draft.pts[0], draft.pts.at(-1)];
+    const free = ['pen','marker','eraser'].includes(draft.type);
+    if(free || Math.hypot(a[0]-b[0], a[1]-b[1]) > .008){ remember(); shapes.push(draft); }
+    draft = null; redraw();
+  }
+  if(drag && drag.text && e.type === 'pointerup'){
+    const {text:p, style} = drag;
+    setTimeout(() => {
+      const t = prompt('พิมพ์ข้อความ');
+      if(t && t.trim()){ remember(); shapes.push({type:'text', text:t.trim(), pts:[p], ...style, dash:false}); redraw(); }
+    }, 0);
+  }
+  drag = null;
+}
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = pointerEnd;
+
+$('snap').onclick = () => {
+  if(!ready()) return flash('เปิดวิดีโอก่อน');
+  const out = document.createElement('canvas');
+  const isFile = source === 'file' && video.videoWidth;
+  out.width = isFile ? video.videoWidth : 1920; out.height = isFile ? video.videoHeight : 1080;
+  const o = out.getContext('2d');
+  if(isFile) o.drawImage(video, 0, 0, out.width, out.height);
+  const layer = document.createElement('canvas'); layer.width = out.width; layer.height = out.height;
+  shapes.forEach(s => drawShape(layer.getContext('2d'), s, out.width, out.height));
+  o.drawImage(layer, 0, 0);
+  const a = document.createElement('a');
+  const url = out.toDataURL('image/png'), name = 'replay-' + Math.floor(now()) + 's.png';
+  const bytes = Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
+  const image = new File([bytes], name, {type:'image/png'});
+  // บน iPad ใช้หน้าแชร์เพื่อเลือกที่บันทึก เครื่องอื่นดาวน์โหลดตามปกติ
+  if(navigator.maxTouchPoints > 1 && navigator.canShare?.({files:[image]})) navigator.share({files:[image]}).catch(()=>{});
+  else { a.href = url; a.download = name; a.click(); }
+  if(!isFile) flash('YouTube บันทึกได้เฉพาะลายเส้น (พื้นหลังโปร่งใส)');
+};
+
+/* ---------- คีย์ลัด (ใช้ e.code จึงใช้ได้แม้แป้นเป็นภาษาไทย) ---------- */
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if(t.matches('input[type=text], select')) return;
+  if(e.ctrlKey || e.metaKey){
+    if(e.code === 'KeyZ'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    if(e.code === 'KeyY'){ e.preventDefault(); redo(); }
+    return;
+  }
+  const actions = {
+    ArrowLeft:() => skip(-5), ArrowRight:() => skip(5), KeyA:() => skip(-3), KeyD:() => skip(3),
+    ArrowUp:() => stepRate(1), ArrowDown:() => stepRate(-1),
+    KeyF:toggleFull, Escape:() => { setTool('watch'); if($('player').classList.contains('full')) toggleFull(); }
+  };
+  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) startPress('key'); }
+  else if(actions[e.code]){ e.preventDefault(); actions[e.code](); }
+});
+document.addEventListener('keyup', e => {
+  if(e.code === 'Space' && !e.target.matches('input[type=text], select')){ e.preventDefault(); if(pressed === 'key') endPress(true); }
+});
+function stepRate(d){
+  const r = RATES[Math.max(0, Math.min(RATES.length-1, RATES.indexOf(rate) + d))];
+  setRate(r); flash('ความเร็ว ' + r + 'x');
+}
+setRate(1);
+
+/* ---------- ใช้งานออฟไลน์ ---------- */
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  $('offline').textContent = '⏳ กำลังเก็บโปรแกรมไว้ใช้ออฟไลน์…';
+  navigator.serviceWorker.register('sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => $('offline').textContent = '✅ เก็บโปรแกรมไว้แล้ว เปิดคลิปในเครื่องแบบออฟไลน์ได้ (YouTube ต้องใช้เน็ต)')
+    .catch(() => $('offline').textContent = '⚠️ ยังใช้ออฟไลน์ไม่ได้ ลองโหลดหน้าใหม่ขณะต่อเน็ต');
+}
+</script>
+</body>
+</html>
