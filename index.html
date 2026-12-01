@@ -89,6 +89,21 @@ input[type=checkbox]{width:20px;height:20px}
   input[type=text]{height:30px}
   .panel{padding:3px}
 }
+#volume{width:110px;flex:0 1 110px;min-width:50px}
+#volume:disabled{opacity:.35}
+#volumeNum{min-width:36px;text-align:right}
+#pageNum{flex:1;text-align:center;white-space:nowrap}
+#stage.board{background:#3a404d}
+#stage.board #box{background:#fff;box-shadow:0 2px 14px #0008}
+#stage.board video,#stage.board #ytWrap,#stage.board #empty{visibility:hidden}
+#boardBtn.on{background:var(--accent)}
+#dialog{position:fixed;inset:0;z-index:50;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+#dialog .card{background:#202737;border:1px solid #3a4560;border-radius:12px;padding:16px;width:520px;max-width:100%;max-height:100%;overflow:auto;font-size:14px}
+body.clean header,body.clean #controls,body.clean #tools,body.clean .fly{display:none}
+body.clean main{padding:0;gap:0}
+body.clean #player{display:flex;padding:0}
+body.clean #stage{flex:1;border-radius:0}
+#exitClean{position:fixed;top:max(6px,env(safe-area-inset-top));right:8px;z-index:60;opacity:.25}
 </style>
 </head>
 <body>
@@ -98,6 +113,8 @@ input[type=checkbox]{width:20px;height:20px}
     <label class="file">📁 เปิดไฟล์วิดีโอ<input id="file" type="file" accept="video/*,.mkv" hidden></label>
     <input id="url" type="text" placeholder="วางลิงก์ YouTube ที่นี่">
     <button id="loadYt">▶ เปิด YouTube</button>
+    <button id="boardBtn" title="สลับสมุด / วิดีโอ">📓 สมุด</button>
+    <button id="linkBtn" title="ส่งภาพเข้าโปรแกรมอัดคลิป / ไลฟ์">🔗 ไลฟ์</button>
   </header>
 
   <div id="player">
@@ -112,30 +129,40 @@ input[type=checkbox]{width:20px;height:20px}
     </div>
 
     <div id="controls" class="panel">
-      <div class="row">
+      <div class="row videoRow">
         <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งวิดีโอ">
         <span id="time">0:00 / 0:00</span>
       </div>
-      <div class="row fill">
+      <div class="row fill videoRow">
         <button data-skip="-5">⏪ 5 วิ</button>
         <button data-skip="-3">◀ 3 วิ</button>
         <button id="play">▶ เล่น</button>
         <button data-skip="3">3 วิ ▶</button>
         <button data-skip="5">5 วิ ⏩</button>
-        <button id="mute" aria-label="เสียง">🔊</button>
         <button id="full">⛶ เต็มจอ</button>
-        <button id="through" class="hidden" title="แตะ YouTube โดยตรง">👆 YouTube</button>
+        <button id="through" class="hidden" title="ปรับความละเอียด / กดในตัวเล่น YouTube">⚙️ ความชัด</button>
       </div>
-      <div class="row fill" id="speeds"></div>
-      <div class="row">
+      <div class="row fill videoRow" id="speeds"></div>
+      <div class="row videoRow">
         <button id="hold" style="flex:1">⚡ กดค้างเพื่อเร่ง</button>
         <span>เป็น</span>
         <select id="holdRate"><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2" selected>2x</option></select>
+        <button id="mute" aria-label="ปิด/เปิดเสียง">🔊</button>
+        <input id="volume" type="range" min="0" max="100" value="100" aria-label="ระดับเสียง">
+        <output id="volumeNum">100%</output>
+      </div>
+      <div id="pageBar" class="row fill hidden">
+        <button id="prevPage">◀ ก่อนหน้า</button>
+        <output id="pageNum">หน้า 1 / 1</output>
+        <button id="nextPage">ถัดไป ▶</button>
+        <button id="addPage">＋ เพิ่มหน้า</button>
+        <button id="delPage">🗑 ลบหน้า</button>
+        <button id="pdf">📄 Export PDF</button>
       </div>
     </div>
 
     <div id="tools" class="panel">
-      <button data-tool="watch" class="on" title="ดูวิดีโอ" aria-label="ดูวิดีโอ"><i>🎬</i></button>
+      <button data-tool="watch" class="on" title="โหมดเมาส์ / ดูวิดีโอ (V)" aria-label="โหมดเมาส์"><i>🖱️</i></button>
       <button data-fly="fWrite" title="เขียน" aria-label="เขียน" class="group"><i>✏️</i></button>
       <button data-fly="fErase" title="ยางลบ" aria-label="ยางลบ" class="group"><i>🧽</i></button>
       <button data-fly="fShape" title="รูปทรง" aria-label="รูปทรง" class="group"><i>▭</i></button>
@@ -163,6 +190,19 @@ input[type=checkbox]{width:20px;height:20px}
       <label class="line"><input id="autoPause" type="checkbox" checked> หยุดคลิปตอนเขียน</label></div>
   </div>
 </main>
+<div id="dialog" class="hidden"><div class="card">
+  <b>ส่งภาพเข้าโปรแกรมอัดคลิป / ไลฟ์</b>
+  <div id="linkYes" class="hidden">
+    <p>ใน OBS กด + → <b>Browser (เบราว์เซอร์)</b> แล้ววางลิงก์นี้ ตั้งขนาด 1920 × 1080</p>
+    <div class="row"><input id="outUrl" type="text" readonly placeholder="ยังไม่ได้สร้างลิงก์"><button id="copyUrl" disabled>คัดลอก</button></div>
+    <div class="row fill" style="margin-top:6px"><button id="makeLink">🔗 สร้างลิงก์</button><button id="resetLink" disabled>♻️ รีเซ็ตลิงก์</button></div>
+    <p><small>ปิดโปรแกรมแล้วลิงก์หยุดทำงาน · เปิดใหม่ในเครื่องเดิม IP เดิม กดสร้างจะได้ลิงก์เดิม · รีเซ็ตแล้วลิงก์ก่อนหน้าใช้ไม่ได้ จนกว่าจะปิดเปิดโปรแกรมใหม่</small></p>
+    <p><small>ไฟล์ในเครื่อง: เห็นคลิปพร้อมลายเส้น · สมุด: เห็นหน้ากระดาษ · YouTube: ส่งเฉพาะลายเส้นพื้นโปร่งใส · ลิงก์นี้ไม่ส่งเสียง · ห้ามย่อหน้าต่างโปรแกรม</small></p>
+  </div>
+  <p id="linkNo">ลิงก์สำหรับ OBS ใช้ได้เมื่อเปิดด้วย <b>ReplayStudio.exe</b> บนคอม Windows เครื่องเดียวกับ OBS<br>บนอุปกรณ์อื่น ใช้ "จอสะอาด" แล้วอัดหน้าจอหรือแชร์หน้าจอแทน<br><a href="downloads/ReplayStudio-windows.zip" download style="display:inline-block;margin-top:10px;color:#8bb8ff">⬇ ดาวน์โหลดโปรแกรมสำหรับ Windows (ZIP)</a></p>
+  <div class="row fill"><button id="cleanBtn">🖥️ จอสะอาด (ซ่อนปุ่ม)</button><button id="closeDialog">ปิด</button></div>
+</div></div>
+<button id="exitClean" class="hidden" aria-label="ออกจากจอสะอาด">✕</button>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -170,9 +210,10 @@ const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d'), b
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 let source = null, yt = null, ytReady = false, ytPlaying = false, aspect = 16/9;
 let rate = 1, tool = 'watch', objectUrl = null;
+let board = false, frameDirty = true, lastDrawTool = 'pen';
 
 /* ---------- ตัวควบคุมกลาง (ไฟล์ / YouTube) ---------- */
-const ready = () => source === 'file' || (source === 'yt' && ytReady);
+const ready = () => !board && (source === 'file' || (source === 'yt' && ytReady));
 const playing = () => ready() && (source === 'file' ? !video.paused : ytPlaying);
 const now = () => !ready() ? 0 : source === 'file' ? video.currentTime : yt.getCurrentTime();
 const duration = () => !ready() ? 0 : (source === 'file' ? video.duration : yt.getDuration()) || 0;
@@ -211,6 +252,7 @@ function flash(msg, keep){
 function showSource(s){
   closeFly();
   endPress(false);
+  setBoard(false);
   source = s;
   video.classList.toggle('hidden', s !== 'file');
   $('ytWrap').classList.toggle('hidden', s !== 'yt');
@@ -262,7 +304,7 @@ function loadApi(){
 async function openYouTube(){
   const info = parseYouTube($('url').value);
   if(!info) return flash('ลิงก์ YouTube ไม่ถูกต้อง');
-  if(location.protocol === 'file:') alert('จะเล่น YouTube ให้ปิดหน้านี้ แล้วเปิดโปรแกรมด้วยไฟล์ start-windows.bat\n(เปิดตรง ๆ อาจขึ้น Error 153) ส่วนไฟล์วิดีโอในเครื่องใช้หน้านี้ได้เลย');
+  if(location.protocol === 'file:') alert('จะเล่น YouTube ให้ปิดหน้านี้ แล้วเปิดด้วย ReplayStudio.exe\n(เปิดตรง ๆ อาจขึ้น Error 153) ส่วนไฟล์วิดีโอในเครื่องใช้หน้านี้ได้เลย');
   video.pause();
   showSource('yt'); aspect = 16/9; fit(); flash('กำลังโหลด YouTube…', true);
   try{ await loadApi(); }catch{ return flash('โหลด YouTube ไม่ได้ (หน้านี้อาจบล็อก หรือเน็ตมีปัญหา)', true); }
@@ -270,12 +312,12 @@ async function openYouTube(){
     if(ytReady){ yt.loadVideoById({videoId:info.id, startSeconds:info.start}); applyRate(rate); $('badge').style.display = 'none'; }
     return;
   }
-  const vars = {controls:0, disablekb:1, playsinline:1, rel:0, fs:0, start:info.start};
+  const vars = {controls:1, disablekb:1, playsinline:1, rel:0, fs:0, start:info.start};
   if(location.protocol.startsWith('http')) vars.origin = location.origin;
   yt = new YT.Player('yt', {
     width:'100%', height:'100%', videoId:info.id, playerVars:vars,
     events:{
-      onReady(){ ytReady = true; if(source === 'yt'){ applyRate(rate); $('badge').style.display = 'none'; } },
+      onReady(){ ytReady = true; applyVolume(); if(source === 'yt'){ applyRate(rate); $('badge').style.display = 'none'; } },
       onStateChange(e){ ytPlaying = e.data === 1 || e.data === 3; if(e.data === 1 && !holding) applyRate(rate); },
       onError(e){ flash([101,150].includes(e.data) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'YouTube เล่นไม่ได้ (Error ' + e.data + ')', true); }
     }
@@ -287,23 +329,53 @@ $('url').onkeydown = e => { if(e.key === 'Enter') openYouTube(); };
 function setThrough(on){
   canvas.classList.toggle('through', on);
   $('through').classList.toggle('on', on);
+  $('through').textContent = on ? '✔ เสร็จ' : '⚙️ ความชัด';
 }
 $('through').onclick = () => {
   const on = !canvas.classList.contains('through');
   if(on) setTool('watch');
   setThrough(on);
+  if(on) flash('กด ⚙️ ในตัวเล่น YouTube → คุณภาพ · เสร็จแล้วกดปุ่ม ⚙️ ความชัด อีกครั้ง', true);
+  else $('badge').style.display = 'none';
 };
 
 /* ---------- ปุ่มควบคุม ---------- */
 document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => skip(+b.dataset.skip));
 $('play').onclick = toggle;
-$('mute').onclick = () => {
-  if(!ready()) return;
-  let muted;
-  if(source === 'file') muted = video.muted = !video.muted;
-  else { muted = !yt.isMuted(); muted ? yt.mute() : yt.unMute(); }
-  $('mute').textContent = muted ? '🔇' : '🔊';
+/* ---------- เสียง ---------- */
+const isIOS = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let volume = 1, muted = false, audioCtx = null, gain = null;
+// iPad ไม่ยอมให้ตั้ง video.volume จึงปรับไฟล์ในเครื่องผ่าน Web Audio แทน
+function useGain(){
+  if(!isIOS || gain) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  try{
+    if(navigator.audioSession) navigator.audioSession.type = 'playback';
+    audioCtx = new AC(); gain = audioCtx.createGain();
+    audioCtx.createMediaElementSource(video).connect(gain).connect(audioCtx.destination);
+  }catch{ gain = null; }
+}
+function applyVolume(){
+  video.muted = muted;
+  if(gain){ gain.gain.value = volume; audioCtx.resume(); } else video.volume = volume;
+  if(yt && ytReady){ yt.setVolume(Math.round(volume*100)); muted ? yt.mute() : yt.unMute(); }
+  $('mute').textContent = muted || volume === 0 ? '🔇' : '🔊';
+  $('volume').value = Math.round(volume*100); $('volumeNum').textContent = Math.round(volume*100) + '%';
+}
+video.addEventListener('play', () => audioCtx && audioCtx.resume());
+$('volume').oninput = e => {
+  volume = e.target.value / 100; muted = false;
+  if(source === 'file') useGain();
+  applyVolume();
 };
+$('volume').onchange = e => {
+  if(isIOS && source === 'yt') flash('บน iPad ปรับเสียง YouTube ด้วยปุ่มเสียงข้างเครื่อง');
+  e.target.blur();
+};
+$('mute').onclick = () => { muted = !muted; applyVolume(); };
+$('holdRate').onchange = e => e.target.blur();
+
 let seeking = false;
 $('seek').oninput = e => { seeking = true; seekTo(e.target.value / 1000 * duration()); };
 $('seek').onchange = () => seeking = false;
@@ -365,6 +437,7 @@ $('clear').onclick = () => { if(shapes.length){ remember(); shapes = []; redraw(
 
 function setTool(t){
   endPress(false); tool = t;
+  if(t !== 'watch') lastDrawTool = t;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   // ปุ่มหมวดในแถบจะเปลี่ยนไอคอนตามเครื่องมือที่เลือก
   document.querySelectorAll('#tools .group').forEach(g => {
@@ -430,7 +503,8 @@ setColor('#ff3b30');
 
 function fit(){
   const W = stage.clientWidth, H = stage.clientHeight;
-  const w = Math.min(W, H * aspect), h = w / aspect;
+  const ratio = board ? 297/210 : aspect;
+  const w = Math.min(W, H * ratio), h = w / ratio;
   box.style.width = w + 'px'; box.style.height = h + 'px';
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -486,12 +560,13 @@ function drawShape(c, s, W, H){
     case 'star': regular(5, .45); break;
     case 'text':
       c.font = `bold ${(14 + s.size*3) * W/1000}px system-ui, sans-serif`; c.textBaseline = 'top';
-      c.lineWidth = Math.max(2, 4*W/1000); c.strokeStyle = '#000a'; c.setLineDash([]);
+      c.lineWidth = Math.max(2, 4*W/1000); c.strokeStyle = s.paper ? '#fff' : '#000a'; c.setLineDash([]);
       c.strokeText(s.text, x1, y1); c.fillText(s.text, x1, y1); break;
   }
   c.restore();
 }
 function redraw(){
+  frameDirty = true;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   [...shapes, ...(draft ? [draft] : [])].forEach(s => drawShape(ctx, s, canvas.width, canvas.height));
 }
@@ -551,7 +626,7 @@ canvas.onpointerdown = e => {
   if(tool === 'watch') return startPress('screen');
   if($('autoPause').checked) pause();
   const p = point(e);
-  const style = {color:$('color').value, size:+$('size').value, fill:$('fill').checked, dash:$('dash').checked};
+  const style = {color:$('color').value, size:+$('size').value, fill:$('fill').checked, dash:$('dash').checked, paper:board};
   if(tool === 'eraser' && $('eraseMode').value === 'whole'){
     drag = {erase:p, saved:false}; eraseWhole(p, p);
   } else if(tool === 'move'){
@@ -603,25 +678,184 @@ function pointerEnd(e){
 }
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = pointerEnd;
 
-$('snap').onclick = () => {
-  if(!ready()) return flash('เปิดวิดีโอก่อน');
-  const out = document.createElement('canvas');
-  const isFile = source === 'file' && video.videoWidth;
-  out.width = isFile ? video.videoWidth : 1920; out.height = isFile ? video.videoHeight : 1080;
-  const o = out.getContext('2d');
-  if(isFile) o.drawImage(video, 0, 0, out.width, out.height);
-  const layer = document.createElement('canvas'); layer.width = out.width; layer.height = out.height;
-  shapes.forEach(s => drawShape(layer.getContext('2d'), s, out.width, out.height));
+/* ---------- บันทึกไฟล์ ---------- */
+function saveFile(dataUrl, name){
+  const native = window.webkit?.messageHandlers?.save;
+  if(native) return native.postMessage(dataUrl);
+  const type = dataUrl.slice(5, dataUrl.indexOf(';'));
+  const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), c => c.charCodeAt(0));
+  const file = new File([bytes], name, {type});
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+  // iPad ใช้หน้าแชร์เพื่อเลือกที่บันทึก
+  if(isIOS && navigator.canShare?.({files:[file]})) navigator.share({files:[file]}).catch(e => { if(e.name !== 'AbortError') download(); });
+  else download();
+}
+// รวมพื้นหลัง (คลิป/กระดาษ) กับลายเส้น ยางลบจะลบเฉพาะชั้นลายเส้น
+const layer = document.createElement('canvas');
+function compose(out, list, background){
+  const o = out.getContext('2d'), W = out.width, H = out.height;
+  o.clearRect(0,0,W,H);
+  if(background === 'paper'){ o.fillStyle = '#fff'; o.fillRect(0,0,W,H); }
+  if(background === 'video') o.drawImage(video, 0, 0, W, H);
+  if(layer.width !== W || layer.height !== H){ layer.width = W; layer.height = H; }
+  const l = layer.getContext('2d'); l.clearRect(0,0,W,H);
+  list.forEach(s => drawShape(l, s, W, H));
   o.drawImage(layer, 0, 0);
-  const a = document.createElement('a');
-  const url = out.toDataURL('image/png'), name = 'replay-' + Math.floor(now()) + 's.png';
-  const bytes = Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
-  const image = new File([bytes], name, {type:'image/png'});
-  // บน iPad ใช้หน้าแชร์เพื่อเลือกที่บันทึก เครื่องอื่นดาวน์โหลดตามปกติ
-  if(navigator.maxTouchPoints > 1 && navigator.canShare?.({files:[image]})) navigator.share({files:[image]}).catch(()=>{});
-  else { a.href = url; a.download = name; a.click(); }
-  if(!isFile) flash('YouTube บันทึกได้เฉพาะลายเส้น (พื้นหลังโปร่งใส)');
+}
+$('snap').onclick = () => {
+  if(!board && !ready()) return flash('เปิดวิดีโอก่อน');
+  const out = document.createElement('canvas');
+  const isFile = !board && source === 'file' && video.videoWidth;
+  out.width = board ? 2480 : isFile ? video.videoWidth : 1920;
+  out.height = board ? 1754 : isFile ? video.videoHeight : 1080;
+  compose(out, shapes, board ? 'paper' : isFile ? 'video' : null);
+  saveFile(out.toDataURL('image/png'), board ? `page-${pageIndex+1}.png` : `replay-${Math.floor(now())}s.png`);
+  if(!board && !isFile) flash('YouTube บันทึกได้เฉพาะลายเส้น (พื้นหลังโปร่งใส)');
 };
+
+/* ---------- สมุด A4 แนวนอน ---------- */
+const newDoc = () => ({shapes:[], history:[], redo:[]});
+let pages = [newDoc()], pageIndex = 0, videoDoc = newDoc();
+const currentDoc = () => board ? pages[pageIndex] : videoDoc;
+function stash(){ Object.assign(currentDoc(), {shapes, history, redo:redoStack}); }
+function load(){
+  const d = currentDoc(); shapes = d.shapes; history = d.history; redoStack = d.redo;
+  draft = null; drag = null; activePointer = null;
+  $('pageNum').textContent = `หน้า ${pageIndex+1} / ${pages.length}`;
+  $('prevPage').disabled = pageIndex === 0; $('nextPage').disabled = pageIndex === pages.length-1;
+  redraw();
+}
+function setBoard(on){
+  if(on === board) return;
+  closeFly(); endPress(false); setThrough(false); pause(); stash();
+  board = on;
+  stage.classList.toggle('board', on);
+  document.querySelectorAll('.videoRow').forEach(el => el.classList.toggle('hidden', on));
+  $('pageBar').classList.toggle('hidden', !on);
+  $('boardBtn').classList.toggle('on', on);
+  $('boardBtn').textContent = on ? '🎬 กลับวิดีโอ' : '📓 สมุด';
+  $('badge').style.display = 'none';
+  setTool(on ? lastDrawTool : 'watch');
+  load(); fit();
+}
+$('boardBtn').onclick = () => setBoard(!board);
+function goPage(i){
+  if(!board || i < 0 || i >= pages.length || i === pageIndex) return;
+  stash(); pageIndex = i; load();
+}
+$('prevPage').onclick = () => goPage(pageIndex-1);
+$('nextPage').onclick = () => goPage(pageIndex+1);
+$('addPage').onclick = () => { stash(); pages.splice(++pageIndex, 0, newDoc()); load(); };
+$('delPage').onclick = () => {
+  if(shapes.length && !confirm('ลบหน้านี้? กู้คืนไม่ได้')) return;
+  if(pages.length === 1) pages = [newDoc()];
+  else { pages.splice(pageIndex, 1); pageIndex = Math.min(pageIndex, pages.length-1); }
+  load();
+};
+window.addEventListener('beforeunload', e => {
+  if(board) stash();
+  if(pages.some(d => d.shapes.length)){ e.preventDefault(); e.returnValue = ''; }
+});
+
+// สร้าง PDF เอง ไม่ต้องใช้ไลบรารีภายนอก จึงใช้ออฟไลน์ได้ (หนึ่งหน้า = ภาพ JPEG หนึ่งภาพ)
+function makePdf(images, W, H){
+  const parts = [], offsets = []; let length = 0;
+  const add = x => { const b = typeof x === 'string' ? new TextEncoder().encode(x) : x; parts.push(b); length += b.length; };
+  const obj = (n, body) => { offsets[n] = length; add(`${n} 0 obj\n`); body(); add('\nendobj\n'); };
+  add('%PDF-1.4\n');
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add(`<< /Type /Pages /Count ${images.length} /Kids [${images.map((_,i) => `${3+i*3} 0 R`).join(' ')}] >>`));
+  images.forEach((jpg, i) => {
+    const n = 3 + i*3, draw = 'q 841.89 0 0 595.28 0 0 cm /Im Do Q';
+    obj(n, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im ${n+2} 0 R >> >> /Contents ${n+1} 0 R >>`));
+    obj(n+1, () => add(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
+    obj(n+2, () => { add(`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); add(jpg); add('\nendstream'); });
+  });
+  const xref = length, count = offsets.length;
+  add(`xref\n0 ${count}\n0000000000 65535 f \n`);
+  for(let n = 1; n < count; n++) add(String(offsets[n]).padStart(10,'0') + ' 00000 n \n');
+  add(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, {type:'application/pdf'});
+}
+$('pdf').onclick = () => {
+  stash();
+  const out = document.createElement('canvas'); out.width = 2000; out.height = 1414;
+  const images = pages.map(d => {
+    compose(out, d.shapes, 'paper');
+    return Uint8Array.from(atob(out.toDataURL('image/jpeg', .92).split(',')[1]), c => c.charCodeAt(0));
+  });
+  const reader = new FileReader();
+  reader.onload = () => saveFile(reader.result, 'replay-notes.pdf');
+  reader.readAsDataURL(makePdf(images, out.width, out.height));
+  frameDirty = true;
+};
+
+/* ---------- ส่งภาพเข้า OBS (เฉพาะตอนเปิดด้วย ReplayStudio.exe) ---------- */
+$('linkBtn').onclick = () => { closeFly(); $('dialog').classList.remove('hidden'); };
+$('closeDialog').onclick = () => $('dialog').classList.add('hidden');
+function setClean(on){
+  closeFly(); document.body.classList.toggle('clean', on);
+  $('exitClean').classList.toggle('hidden', !on); setTimeout(fit, 60);
+}
+$('cleanBtn').onclick = () => { $('dialog').classList.add('hidden'); setClean(true); };
+$('exitClean').onclick = () => setClean(false);
+$('copyUrl').onclick = () => {
+  $('outUrl').select();
+  navigator.clipboard.writeText($('outUrl').value).then(() => $('copyUrl').textContent = 'คัดลอกแล้ว ✔', () => document.execCommand('copy'));
+};
+video.addEventListener('seeked', () => frameDirty = true);
+video.addEventListener('loadeddata', () => frameDirty = true);
+async function startOutput(){
+  if(!['localhost','127.0.0.1'].includes(location.hostname)) return;
+  const info = async () => { const r = await fetch('/info', {cache:'no-store'}); return r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null; };
+  let state; try{ state = await info(); }catch{ return; }
+  if(!state?.output) return;
+  const showLink = url => {
+    $('outUrl').value = url; $('copyUrl').disabled = $('resetLink').disabled = !url;
+    $('makeLink').disabled = !!url; $('copyUrl').textContent = 'คัดลอก';
+  };
+  const setLink = async reset => {
+    try{
+      const r = await fetch('/link?reset=' + (reset ? 1 : 0), {method:'POST'});
+      showLink((await r.json()).url); frameDirty = true;
+    }catch{ alert('สร้างลิงก์ไม่ได้ ตรวจว่าโปรแกรมยังเปิดอยู่'); }
+  };
+  $('makeLink').onclick = () => setLink(false);
+  $('resetLink').onclick = () => { if(confirm('รีเซ็ตลิงก์? ต้องวางลิงก์ใหม่ใน OBS')) setLink(true); };
+  showLink(state.url); $('linkYes').classList.remove('hidden'); $('linkNo').classList.add('hidden');
+  const out = document.createElement('canvas');
+  let watching = false, lastTime = -1, checked = 0;
+  const tick = async () => {
+    let wait = 33;
+    try{
+      if(!watching || performance.now() - checked > 1000){
+        const had = watching; watching = (await info()).viewers > 0; checked = performance.now();
+        if(watching && !had) frameDirty = true;
+      }
+      if(!watching) wait = 500;
+      else{
+        const isFile = !board && source === 'file' && video.videoWidth && video.readyState >= 2;
+        if(frameDirty || (isFile && video.currentTime !== lastTime)){
+          frameDirty = false; if(isFile) lastTime = video.currentTime;
+          const ratio = board ? 297/210 : isFile ? video.videoWidth/video.videoHeight : 16/9;
+          const w = board ? 1600 : isFile ? Math.min(1280, video.videoWidth) : 1280, h = Math.round(w/ratio);
+          if(out.width !== w || out.height !== h){ out.width = w; out.height = h; }
+          compose(out, draft ? [...shapes, draft] : shapes, board ? 'paper' : isFile ? 'video' : null);
+          const type = board || isFile ? 'image/jpeg' : 'image/png';
+          const blob = await new Promise(ok => out.toBlob(ok, type, .85));
+          await fetch('/frame', {method:'POST', headers:{'Content-Type':type}, body:blob});
+        }
+      }
+    }catch{ wait = 1000; frameDirty = true; }
+    setTimeout(tick, wait);
+  };
+  tick();
+}
+startOutput();
 
 /* ---------- คีย์ลัด (ใช้ e.code จึงใช้ได้แม้แป้นเป็นภาษาไทย) ---------- */
 document.addEventListener('keydown', e => {
@@ -633,8 +867,10 @@ document.addEventListener('keydown', e => {
     return;
   }
   const actions = {
-    ArrowLeft:() => skip(-5), ArrowRight:() => skip(5), KeyA:() => skip(-3), KeyD:() => skip(3),
+    ArrowLeft:() => board ? goPage(pageIndex-1) : skip(-5), ArrowRight:() => board ? goPage(pageIndex+1) : skip(5), KeyA:() => skip(-3), KeyD:() => skip(3),
     ArrowUp:() => stepRate(1), ArrowDown:() => stepRate(-1),
+    KeyV:() => { if(e.repeat) return; closeFly(); setTool(tool === 'watch' ? lastDrawTool : 'watch');
+      flash(tool === 'watch' ? '🖱️ โหมดเมาส์' : '✏️ โหมดเขียน'); },
     KeyF:toggleFull, Escape:() => { closeFly(); setTool('watch'); if($('player').classList.contains('full')) toggleFull(); }
   };
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) startPress('key'); }
