@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>ReplayVideo by SLG Studio</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,49 +13,92 @@
 <style>
 :root{--bg:#0e1117;--panel:#171c26;--btn:#252c3a;--text:#e8ecf4;--muted:#939db0;--accent:#4f8cff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Noto Sans Thai",sans-serif}
-main{max-width:1100px;margin:auto;padding:12px}
-.panel{background:var(--panel);border-radius:10px;padding:10px;margin-top:10px}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-button,.file{background:var(--btn);color:var(--text);border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;touch-action:manipulation}
-button:hover,.file:hover{border-color:var(--accent)}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;background:var(--bg);color:var(--text);font:13px/1.3 system-ui,"Noto Sans Thai",sans-serif;-webkit-user-select:none;user-select:none}
+main{height:100%;display:flex;flex-direction:column;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:6px;flex:none}
+h1{margin:0 6px 0 0;font-size:18px;white-space:nowrap}
+h1 small{font-weight:400;font-size:12px}
+small{color:var(--muted)}
+button,.file,select{background:var(--btn);color:var(--text);border:1px solid transparent;border-radius:8px;min-height:38px;padding:5px 8px;font:inherit;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.file{display:flex;align-items:center}
 button.on{background:var(--accent);color:#fff}
-input[type=text]{flex:1;min-width:180px;background:#0b0e13;color:var(--text);border:1px solid #303849;border-radius:8px;padding:9px;font:inherit}
-select{background:var(--btn);color:var(--text);border:0;border-radius:8px;padding:8px;font:inherit}
-.label{color:var(--muted);min-width:64px}
-#player{margin-top:10px}
-#stage{height:min(56.25vw,68vh,605px);min-height:200px;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;position:relative}
+@media (hover:hover){button:hover,.file:hover{border-color:var(--accent)}}
+input[type=text]{flex:1;min-width:0;height:38px;background:#0b0e13;color:var(--text);border:1px solid #303849;border-radius:8px;padding:6px 10px;font:16px system-ui,sans-serif;-webkit-user-select:text;user-select:text}
+#player{flex:1;min-height:0;display:grid;gap:6px;grid-template:"stage tools" minmax(0,1fr) "controls tools" auto / minmax(0,1fr) 52px}
+#stage{grid-area:stage;min-width:0;min-height:0;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;position:relative}
 #box{position:relative;flex:none}
 #box video,#ytWrap,#ytWrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-#canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none;cursor:pointer}
 #canvas.drawing{cursor:crosshair}
 #canvas.through{pointer-events:none}
 #badge{max-width:95%;overflow:hidden;text-overflow:ellipsis;position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000b;padding:4px 14px;border-radius:20px;pointer-events:none;display:none;white-space:nowrap}
 #empty{position:absolute;color:var(--muted);text-align:center;padding:16px;pointer-events:none}
-#seek{flex:1;min-width:120px;accent-color:var(--accent)}
-#color{width:40px;height:36px;border:0;background:none;padding:0}
-#player:fullscreen,#player.full{background:var(--bg);margin:0;padding:6px;display:flex;flex-direction:column;overflow:auto}
-#player.full{position:fixed;inset:0;z-index:10}
-#player:fullscreen #stage,#player.full #stage{flex:1 0 45vh;height:auto}
+.panel{background:var(--panel);border-radius:10px;padding:6px}
+#controls{grid-area:controls;display:flex;flex-direction:column;gap:5px;min-width:0}
+.row{display:flex;gap:4px;align-items:center;min-width:0}
+.row.fill>button{flex:1 1 0;min-width:0;padding-left:2px;padding-right:2px}
+#seek{flex:1;min-width:0}
+input[type=range]{accent-color:var(--accent)}
+#time{white-space:nowrap;font-variant-numeric:tabular-nums}
+#tools{grid-area:tools;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:0;padding:4px}
+#tools button{flex:0 1 44px;min-height:0;min-width:0;padding:0;position:relative;display:flex;align-items:center;justify-content:center}
+#tools i{font-style:normal;font-size:19px;line-height:1}
+#tools .group::after{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor}
+#tools button.open{border-color:var(--accent)}
+#undo{margin-top:6px}
+#swatch{width:22px;height:22px;max-height:70%;border-radius:5px;border:2px solid #fff;background:#ff3b30}
+.fly{position:absolute;z-index:20;width:244px;max-width:calc(100% - 12px);max-height:calc(100% - 12px);overflow:auto;background:#202737;border:1px solid #3a4560;border-radius:12px;box-shadow:0 8px 28px #000b;padding:8px}
+.title{color:var(--muted);margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;min-height:48px;overflow:hidden;background:#2b3447}
+.grid button.on{background:var(--accent)}
+.grid i{font-style:normal;font-size:18px;line-height:1.2}
+.grid span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.swatches button{aspect-ratio:1;min-height:0;padding:0;border:2px solid #59637a}
+.swatches button.on{outline:3px solid var(--accent);outline-offset:2px}
+.line{display:flex;align-items:center;gap:8px;min-height:40px}
+#color{width:48px;height:34px;border:0;background:none;padding:0}
+#size{flex:1;min-width:0}
+input[type=checkbox]{width:20px;height:20px}
+#player:fullscreen,#player.full{background:var(--bg);padding:6px}
+#player.full{position:fixed;inset:0;z-index:10;padding-top:max(6px,env(safe-area-inset-top))}
 .hidden{display:none!important}
-/* มือถือแนวตั้ง: จอวิดีโอค้างด้านบน เลื่อนหาปุ่มได้โดยยังเห็นคลิป */
-@media (max-width:700px) and (orientation:portrait){
-  main{padding:8px}
-  #player:not(.full):not(:fullscreen) #stage{position:sticky;top:0;z-index:5;border-radius:0}
-  button,.file{padding:8px 10px}
-  input[type=text],select{font-size:16px}
+/* จอแนวตั้ง: แถบเครื่องมือเป็นแถวเดียวด้านล่าง */
+@media (orientation:portrait){
+  #player{grid-template:"stage" minmax(0,1fr) "controls" auto "tools" auto / minmax(0,1fr)}
+  #tools{flex-direction:row}
+  #tools button{flex:1 1 0;height:44px}
+  #undo{margin:0 0 0 4px}
 }
-small{color:var(--muted)}
+@media (max-width:700px){
+  header{flex-wrap:wrap}
+  h1{width:100%;font-size:15px}
+  button,select{padding:3px 4px;min-height:34px;font-size:12px}
+}
+/* จอเตี้ย: แบ่งแถบเป็นสองคอลัมน์ */
+@media (orientation:landscape) and (max-height:600px){
+  h1{display:none}
+  #player{grid-template-columns:minmax(0,1fr) 84px}
+  #tools{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,38px);align-content:start}
+  #tools button{height:100%}
+  #undo{margin:0}
+  #controls button,#controls select,header button,.file{min-height:30px}
+  input[type=text]{height:30px}
+  .panel{padding:3px}
+}
 </style>
 </head>
 <body>
 <main>
-  <h1 style="font-size:20px;margin:0 0 10px">ReplayVideo <span style="font-size:14px;color:var(--muted);font-weight:400">by SLG Studio</span></h1>
-  <div class="panel row" style="margin-top:0">
+  <header>
+    <h1>ReplayVideo <small>by SLG Studio</small> <small id="offline"></small></h1>
     <label class="file">📁 เปิดไฟล์วิดีโอ<input id="file" type="file" accept="video/*,.mkv" hidden></label>
     <input id="url" type="text" placeholder="วางลิงก์ YouTube ที่นี่">
     <button id="loadYt">▶ เปิด YouTube</button>
-  </div>
+  </header>
 
   <div id="player">
     <div id="stage">
@@ -68,75 +111,57 @@ small{color:var(--muted)}
       <div id="badge"></div>
     </div>
 
-    <div class="panel">
+    <div id="controls" class="panel">
       <div class="row">
         <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งวิดีโอ">
         <span id="time">0:00 / 0:00</span>
       </div>
-      <div class="row">
+      <div class="row fill">
         <button data-skip="-5">⏪ 5 วิ</button>
         <button data-skip="-3">◀ 3 วิ</button>
         <button id="play">▶ เล่น</button>
         <button data-skip="3">3 วิ ▶</button>
         <button data-skip="5">5 วิ ⏩</button>
-        <button id="mute">🔊</button>
+        <button id="mute" aria-label="เสียง">🔊</button>
         <button id="full">⛶ เต็มจอ</button>
-        <button id="through" class="hidden">👆 แตะ YouTube โดยตรง</button>
+        <button id="through" class="hidden" title="แตะ YouTube โดยตรง">👆 YouTube</button>
       </div>
-    </div>
-
-    <div class="panel">
-      <div class="row" id="speeds"><span class="label">ความเร็ว</span></div>
-      <div class="row" style="margin-top:8px">
-        <button id="hold">⚡ กดค้างเพื่อเร่ง</button>
-        <span>เร่งเป็น</span>
+      <div class="row fill" id="speeds"></div>
+      <div class="row">
+        <button id="hold" style="flex:1">⚡ กดค้างเพื่อเร่ง</button>
+        <span>เป็น</span>
         <select id="holdRate"><option value="1.5">1.5x</option><option value="1.75">1.75x</option><option value="2" selected>2x</option></select>
-        <small>หรือกดค้างบนจอวิดีโอ / ปุ่ม Space</small>
       </div>
     </div>
 
-    <div class="panel">
-      <div class="row"><span class="label">โหมด</span>
-        <button data-tool="watch" class="on">🎬 ดูวิดีโอ</button>
-      </div>
-      <div class="row" style="margin-top:8px"><span class="label">✏️ เขียน</span>
-        <button data-tool="pen">ปากกา</button>
-        <button data-tool="marker">ไฮไลต์</button>
-        <button data-tool="text">ข้อความ</button>
-        <button data-tool="eraser">🧽 ยางลบ</button>
-        <select id="eraseMode" aria-label="แบบยางลบ"><option value="part">ลบเฉพาะจุด</option><option value="whole">ลบทั้งเส้น</option></select>
-      </div>
-      <div class="row" style="margin-top:8px"><span class="label">📐 รูปทรง</span>
-        <button data-tool="line">╱ เส้น</button>
-        <button data-tool="arrow">➜ ลูกศร</button>
-        <button data-tool="rect">▭ สี่เหลี่ยม</button>
-        <button data-tool="ellipse">◯ วงรี</button>
-        <button data-tool="circle">⦿ วงกลมรัศมี</button>
-        <button data-tool="triangle">△ สามเหลี่ยม</button>
-        <button data-tool="diamond">◇ ข้าวหลามตัด</button>
-        <button data-tool="pentagon">⬠ ห้าเหลี่ยม</button>
-        <button data-tool="hexagon">⬡ หกเหลี่ยม</button>
-        <button data-tool="star">☆ ดาว</button>
-        <button data-tool="move">✋ ย้ายรูป</button>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <input id="color" type="color" value="#ff3b30" aria-label="สี">
-        <label>ขนาด <input id="size" type="range" min="1" max="20" value="4"></label>
-        <label><input id="fill" type="checkbox"> เติมสี</label>
-        <label><input id="dash" type="checkbox"> เส้นประ</label>
-        <label><input id="autoPause" type="checkbox" checked> หยุดวิดีโอตอนเขียน</label>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button id="undo">↶ ย้อนกลับ</button>
-        <button id="redo">↷ ทำซ้ำ</button>
-        <button id="clear">🗑 ล้างทั้งหมด</button>
-        <button id="snap">📸 บันทึกภาพ</button>
-      </div>
+    <div id="tools" class="panel">
+      <button data-tool="watch" class="on" title="ดูวิดีโอ" aria-label="ดูวิดีโอ"><i>🎬</i></button>
+      <button data-fly="fWrite" title="เขียน" aria-label="เขียน" class="group"><i>✏️</i></button>
+      <button data-fly="fErase" title="ยางลบ" aria-label="ยางลบ" class="group"><i>🧽</i></button>
+      <button data-fly="fShape" title="รูปทรง" aria-label="รูปทรง" class="group"><i>▭</i></button>
+      <button data-tool="move" title="ย้ายรูป" aria-label="ย้ายรูป"><i>✋</i></button>
+      <button data-fly="fColor" title="สี" aria-label="สี"><b id="swatch"></b></button>
+      <button data-fly="fSize" title="ขนาดและตัวเลือก" aria-label="ขนาดและตัวเลือก"><i>⚙️</i></button>
+      <button id="undo" title="ย้อนกลับ" aria-label="ย้อนกลับ"><i>↶</i></button>
+      <button id="redo" title="ทำซ้ำ" aria-label="ทำซ้ำ"><i>↷</i></button>
+      <button id="clear" title="ล้างทั้งหมด" aria-label="ล้างทั้งหมด"><i>🗑</i></button>
+      <button id="snap" title="บันทึกภาพ" aria-label="บันทึกภาพ"><i>📸</i></button>
     </div>
+
+    <div id="fWrite" class="fly hidden"><div class="title">เขียน</div><div class="grid"><button data-tool="pen" title="ปากกา" aria-label="ปากกา"><i>✏️</i><span>ปากกา</span></button><button data-tool="marker" title="ไฮไลต์" aria-label="ไฮไลต์"><i>🖍️</i><span>ไฮไลต์</span></button><button data-tool="text" title="ข้อความ" aria-label="ข้อความ"><i>🔤</i><span>ข้อความ</span></button></div></div>
+    <div id="fErase" class="fly hidden"><div class="title">ยางลบ</div><div class="grid two">
+      <button data-erase="part"><i>🧽</i><span>ลบเฉพาะจุด</span></button>
+      <button data-erase="whole"><i>✂️</i><span>ลบทั้งเส้น</span></button></div>
+      <input id="eraseMode" type="hidden" value="part"></div>
+    <div id="fShape" class="fly hidden"><div class="title">รูปทรง</div><div class="grid"><button data-tool="line" title="เส้น" aria-label="เส้น"><i>╱</i><span>เส้น</span></button><button data-tool="arrow" title="ลูกศร" aria-label="ลูกศร"><i>➜</i><span>ลูกศร</span></button><button data-tool="rect" title="สี่เหลี่ยม" aria-label="สี่เหลี่ยม"><i>▭</i><span>สี่เหลี่ยม</span></button><button data-tool="ellipse" title="วงรี" aria-label="วงรี"><i>◯</i><span>วงรี</span></button><button data-tool="circle" title="วงกลม" aria-label="วงกลม"><i>⦿</i><span>วงกลม</span></button><button data-tool="triangle" title="สามเหลี่ยม" aria-label="สามเหลี่ยม"><i>△</i><span>สามเหลี่ยม</span></button><button data-tool="diamond" title="ข้าวหลามตัด" aria-label="ข้าวหลามตัด"><i>◇</i><span>ข้าวหลามตัด</span></button><button data-tool="pentagon" title="ห้าเหลี่ยม" aria-label="ห้าเหลี่ยม"><i>⬠</i><span>ห้าเหลี่ยม</span></button><button data-tool="hexagon" title="หกเหลี่ยม" aria-label="หกเหลี่ยม"><i>⬡</i><span>หกเหลี่ยม</span></button><button data-tool="star" title="ดาว" aria-label="ดาว"><i>☆</i><span>ดาว</span></button></div></div>
+    <div id="fColor" class="fly hidden"><div class="title">สี</div><div class="swatches"><button data-color="#ff3b30" style="background:#ff3b30" aria-label="สี #ff3b30"></button><button data-color="#ff9500" style="background:#ff9500" aria-label="สี #ff9500"></button><button data-color="#ffe600" style="background:#ffe600" aria-label="สี #ffe600"></button><button data-color="#34c759" style="background:#34c759" aria-label="สี #34c759"></button><button data-color="#00e5ff" style="background:#00e5ff" aria-label="สี #00e5ff"></button><button data-color="#007aff" style="background:#007aff" aria-label="สี #007aff"></button><button data-color="#af52de" style="background:#af52de" aria-label="สี #af52de"></button><button data-color="#ff2d92" style="background:#ff2d92" aria-label="สี #ff2d92"></button><button data-color="#ffffff" style="background:#ffffff" aria-label="สี #ffffff"></button><button data-color="#000000" style="background:#000000" aria-label="สี #000000"></button></div>
+      <label class="line">เลือกสีเอง <input id="color" type="color" value="#ff3b30"></label></div>
+    <div id="fSize" class="fly hidden"><div class="title">ขนาดและตัวเลือก</div>
+      <label class="line">ขนาด <input id="size" type="range" min="1" max="20" value="4"><output id="sizeNum">4</output></label>
+      <label class="line"><input id="fill" type="checkbox"> เติมสี</label>
+      <label class="line"><input id="dash" type="checkbox"> เส้นประ</label>
+      <label class="line"><input id="autoPause" type="checkbox" checked> หยุดคลิปตอนเขียน</label></div>
   </div>
-
-  <p><small id="offline"></small></p>
-  <p><small>คีย์ลัด: Space แตะ = เล่น/หยุด, กดค้าง = เร่ง · ← → = 5 วิ · A D = 3 วิ · ↑ ↓ = ปรับความเร็ว · F = เต็มจอ · Esc = กลับโหมดดู · Ctrl+Z / Ctrl+Y = ย้อน/ทำซ้ำ</small></p>
 </main>
 
 <script>
@@ -184,6 +209,7 @@ function flash(msg, keep){
 
 /* ---------- เปิดวิดีโอ ---------- */
 function showSource(s){
+  closeFly();
   endPress(false);
   source = s;
   video.classList.toggle('hidden', s !== 'file');
@@ -325,7 +351,7 @@ const holdBtn = $('hold');
 holdBtn.onpointerdown = e => { if(e.button) return; holdBtn.setPointerCapture(e.pointerId); holdBtn.classList.add('on'); startPress('button'); };
 holdBtn.onpointerup = holdBtn.onpointercancel = holdBtn.onlostpointercapture = () => { holdBtn.classList.remove('on'); if(pressed === 'button') endPress(false); };
 holdBtn.oncontextmenu = canvas.oncontextmenu = e => e.preventDefault();
-holdBtn.style.cssText = 'touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
+holdBtn.style.cssText = 'flex:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
 window.addEventListener('blur', () => endPress(false));
 
 /* ---------- วาดและรูปทรง ---------- */
@@ -340,11 +366,67 @@ $('clear').onclick = () => { if(shapes.length){ remember(); shapes = []; redraw(
 function setTool(t){
   endPress(false); tool = t;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  // ปุ่มหมวดในแถบจะเปลี่ยนไอคอนตามเครื่องมือที่เลือก
+  document.querySelectorAll('#tools .group').forEach(g => {
+    const fly = $(g.dataset.fly);
+    const picked = fly.querySelector(`[data-tool="${t}"]`);
+    if(picked){ g.querySelector('i').textContent = picked.querySelector('i').textContent; g.dataset.last = t; }
+    g.classList.toggle('on', !!picked || (t === 'eraser' && g.dataset.fly === 'fErase'));
+  });
   canvas.classList.toggle('drawing', t !== 'watch');
   if(t !== 'watch') setThrough(false);
 }
-document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
-$('eraseMode').onchange = () => { setTool('eraser'); $('eraseMode').blur(); };
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { setTool(b.dataset.tool); closeFly(); });
+function setErase(mode){
+  $('eraseMode').value = mode;
+  document.querySelectorAll('[data-erase]').forEach(b => b.classList.toggle('on', b.dataset.erase === mode));
+}
+document.querySelectorAll('[data-erase]').forEach(b => b.onclick = () => { setErase(b.dataset.erase); setTool('eraser'); closeFly(); });
+setErase('part');
+
+/* ---------- แผงเด้งแบบ Photoshop ---------- */
+let openedBy = null;
+function closeFly(){
+  if(!openedBy) return;
+  $(openedBy.dataset.fly).classList.add('hidden'); openedBy.classList.remove('open'); openedBy = null;
+}
+function openFly(btn){
+  closeFly(); openedBy = btn; btn.classList.add('open');
+  const fly = $(btn.dataset.fly); fly.classList.remove('hidden');
+  const P = $('player').getBoundingClientRect(), B = btn.getBoundingClientRect(), T = $('tools').getBoundingClientRect();
+  const clamp = (v, max) => Math.max(6, Math.min(v, max - 6));
+  const w = fly.offsetWidth, h = fly.offsetHeight;
+  const sideways = matchMedia('(orientation:landscape)').matches;
+  const x = sideways ? T.left - P.left - w - 8 : B.left - P.left + B.width/2 - w/2;
+  const y = sideways ? B.top - P.top : T.top - P.top - h - 8;
+  fly.style.left = clamp(x, P.width - w) + 'px';
+  fly.style.top = clamp(y, P.height - h) + 'px';
+}
+document.querySelectorAll('[data-fly]').forEach(btn => btn.onclick = () => {
+  if(openedBy === btn) return closeFly();
+  if(btn.dataset.fly === 'fErase') setTool('eraser');
+  else if(btn.classList.contains('group')){
+    // แตะหมวด = หยิบเครื่องมือล่าสุดของหมวดนั้นมาใช้ทันที
+    setTool(btn.dataset.last || $(btn.dataset.fly).querySelector('[data-tool]').dataset.tool);
+  }
+  openFly(btn);
+});
+// แตะนอกแผงแล้วปิด ถ้าแตะบนจอวิดีโอจะปิดอย่างเดียว ไม่วาดหรือหยุดคลิป
+document.addEventListener('pointerdown', e => {
+  if(!openedBy || e.target.closest('.fly') || e.target.closest('[data-fly]')) return;
+  if(e.target === canvas){ e.stopPropagation(); e.preventDefault(); }
+  closeFly();
+}, true);
+window.addEventListener('resize', closeFly);
+
+function setColor(c){
+  $('color').value = c; $('swatch').style.background = c;
+  document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === c));
+}
+document.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { setColor(b.dataset.color); closeFly(); });
+$('color').oninput = e => setColor(e.target.value);
+$('size').oninput = e => $('sizeNum').textContent = e.target.value;
+setColor('#ff3b30');
 
 function fit(){
   const W = stage.clientWidth, H = stage.clientHeight;
@@ -432,9 +514,9 @@ function touches(i, p){
 }
 function eraseWhole(from, to){
   // ตรวจเป็นช่วงถี่ ๆ ลากเร็วก็ไม่ข้ามเส้น
-  const steps = Math.max(1, Math.ceil(Math.hypot((to[0]-from[0])*canvas.width, (to[1]-from[1])*canvas.height) / 6));
+  const steps = Math.ceil(Math.hypot((to[0]-from[0])*canvas.width, (to[1]-from[1])*canvas.height) / 6);
   for(let n = 0; n <= steps; n++){
-    const p = [from[0] + (to[0]-from[0])*n/steps, from[1] + (to[1]-from[1])*n/steps];
+    const p = [from[0] + (to[0]-from[0])*n/(steps||1), from[1] + (to[1]-from[1])*n/(steps||1)];
     for(let i = shapes.length-1; i >= 0; i--){
       if(shapes[i].type === 'eraser' || !touches(i, p)) continue;
       if(!drag.saved){ remember(); drag.saved = true; }
@@ -553,7 +635,7 @@ document.addEventListener('keydown', e => {
   const actions = {
     ArrowLeft:() => skip(-5), ArrowRight:() => skip(5), KeyA:() => skip(-3), KeyD:() => skip(3),
     ArrowUp:() => stepRate(1), ArrowDown:() => stepRate(-1),
-    KeyF:toggleFull, Escape:() => { setTool('watch'); if($('player').classList.contains('full')) toggleFull(); }
+    KeyF:toggleFull, Escape:() => { closeFly(); setTool('watch'); if($('player').classList.contains('full')) toggleFull(); }
   };
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) startPress('key'); }
   else if(actions[e.code]){ e.preventDefault(); actions[e.code](); }
@@ -569,11 +651,11 @@ setRate(1);
 
 /* ---------- ใช้งานออฟไลน์ ---------- */
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
-  $('offline').textContent = '⏳ กำลังเก็บโปรแกรมไว้ใช้ออฟไลน์…';
+  $('offline').textContent = '⏳';
   navigator.serviceWorker.register('sw.js')
     .then(() => navigator.serviceWorker.ready)
-    .then(() => $('offline').textContent = '✅ เก็บโปรแกรมไว้แล้ว เปิดคลิปในเครื่องแบบออฟไลน์ได้ (YouTube ต้องใช้เน็ต)')
-    .catch(() => $('offline').textContent = '⚠️ ยังใช้ออฟไลน์ไม่ได้ ลองโหลดหน้าใหม่ขณะต่อเน็ต');
+    .then(() => $('offline').textContent = '✅ ออฟไลน์ได้')
+    .catch(() => $('offline').textContent = '⚠️ ยังออฟไลน์ไม่ได้');
 }
 </script>
 </body>
