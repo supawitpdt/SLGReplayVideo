@@ -1,4 +1,4 @@
-const CACHE = 'replayvideo-slg-ea8ee14c40ad';
+const CACHE = 'replayvideo-slg-093c23f7da16';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

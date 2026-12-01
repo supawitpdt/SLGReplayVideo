@@ -196,6 +196,7 @@ body.clean #stage{flex:1;border-radius:0}
     <p>ใน OBS กด + → <b>Browser (เบราว์เซอร์)</b> แล้ววางลิงก์นี้ ตั้งขนาด 1920 × 1080</p>
     <div class="row"><input id="outUrl" type="text" readonly placeholder="ยังไม่ได้สร้างลิงก์"><button id="copyUrl" disabled>คัดลอก</button></div>
     <div class="row fill" style="margin-top:6px"><button id="makeLink">🔗 สร้างลิงก์</button><button id="resetLink" disabled>♻️ รีเซ็ตลิงก์</button></div>
+    <label class="line">ความชัดที่ส่งออก <select id="outQuality"><option value="1920" selected>1080p ชัดสุด</option><option value="1280">720p ลื่นกว่า</option></select></label>
     <p id="linkStatus"></p>
     <p><small id="linkHelp">ปิดโปรแกรมแล้วลิงก์หยุดทำงาน · เปิดใหม่ในเครื่องเดิม IP เดิม กดสร้างจะได้ลิงก์เดิม · รีเซ็ตแล้วลิงก์ก่อนหน้าใช้ไม่ได้ จนกว่าจะปิดเปิดโปรแกรมใหม่</small></p>
     <p><small>ไฟล์ในเครื่อง: เห็นคลิปพร้อมลายเส้น · สมุด: เห็นหน้ากระดาษ · YouTube: ส่งเฉพาะลายเส้นพื้นโปร่งใส · ลิงก์นี้ไม่ส่งเสียง · ห้ามย่อหน้าต่างโปรแกรม</small></p>
@@ -812,14 +813,17 @@ $('copyUrl').onclick = () => {
 video.addEventListener('seeked', () => frameDirty = true);
 video.addEventListener('loadeddata', () => frameDirty = true);
 const liveFile = () => !board && source === 'file' && video.videoWidth > 0 && video.readyState >= 2;
-async function renderFrame(out, maxWidth){
+$('outQuality').onchange = e => { frameDirty = true; e.target.blur(); };
+async function renderFrame(out){
+  const maxWidth = +$('outQuality').value;
   const isFile = liveFile();
   const ratio = board ? 297/210 : isFile ? video.videoWidth/video.videoHeight : 16/9;
   const w = board ? Math.round(maxWidth*1.25) : isFile ? Math.min(maxWidth, video.videoWidth) : maxWidth, h = Math.round(w/ratio);
   if(out.width !== w || out.height !== h){ out.width = w; out.height = h; }
+  out.getContext('2d').imageSmoothingQuality = 'high';
   compose(out, draft ? [...shapes, draft] : shapes, board ? 'paper' : isFile ? 'video' : null);
   const type = board || isFile ? 'image/jpeg' : 'image/png';
-  const blob = await new Promise(ok => out.toBlob(ok, type, .8));
+  const blob = await new Promise(ok => out.toBlob(ok, type, maxWidth > 1280 ? .92 : .88));
   return {blob, type};
 }
 async function startOutput(){
@@ -855,7 +859,7 @@ async function startOutput(){
         const isFile = liveFile();
         if(frameDirty || (isFile && video.currentTime !== lastTime)){
           frameDirty = false; if(isFile) lastTime = video.currentTime;
-          const {blob, type} = await renderFrame(out, 1280);
+          const {blob, type} = await renderFrame(out);
           await fetch('/frame', {method:'POST', headers:{'Content-Type':type}, body:blob});
         }
       }
@@ -900,10 +904,10 @@ function startWebLink(){
       ui(location.origin + location.pathname + '?view=' + id, false); count();
     });
     peer.on('connection', conn => {
-      const v = {busy:true, seen:null, sent:0};
-      conn.on('open', () => { viewers.set(conn, v); v.busy = false; count(); });
+      const v = {pending:0, seen:null, sent:0};
+      conn.on('open', () => { viewers.set(conn, v); count(); });
       // หน้ารับตอบกลับเมื่อวาดเสร็จ จึงส่งภาพถัดไป ภาพจะไม่ค้างสะสม
-      conn.on('data', () => v.busy = false);
+      conn.on('data', () => v.pending = Math.max(0, v.pending-1));
       const gone = () => { if(viewers.delete(conn) && mine === run) count(); };
       conn.on('close', gone); conn.on('error', gone);
     });
@@ -926,17 +930,18 @@ function startWebLink(){
     try{
       if(viewers.size){
         if(frameDirty || (liveFile() && video.currentTime !== lastTime)){ frameDirty = false; lastTime = video.currentTime; version++; }
-        const waiting = [...viewers].filter(([, v]) => !v.busy && (v.seen !== version || performance.now() - v.sent > 3000));
+        for(const v of viewers.values()) if(v.pending && performance.now() - v.sent > 3000){ v.pending = 0; v.seen = null; }
+        const waiting = [...viewers].filter(([, v]) => v.pending < 2 && (v.seen !== version || performance.now() - v.sent > 3000));
         if(waiting.length){
           if(frameVersion !== version){
-            const wanted = version, {blob, type} = await renderFrame(out, 960);
-            frame = {type, data:await blob.arrayBuffer()}; frameVersion = wanted;
+            const wanted = version, {blob, type} = await renderFrame(out);
+            frame = {type, n:wanted, data:await blob.arrayBuffer()}; frameVersion = wanted;
           }
-          for(const [conn, v] of waiting){ v.busy = true; v.seen = frameVersion; v.sent = performance.now(); conn.send(frame); }
+          for(const [conn, v] of waiting){ v.pending++; v.seen = frameVersion; v.sent = performance.now(); conn.send(frame); }
         }
       }
     }catch{ frameDirty = true; }
-    setTimeout(tick, viewers.size ? 40 : 300);
+    setTimeout(tick, viewers.size ? 25 : 300);
   }
   tick();
 }
@@ -965,10 +970,13 @@ async function startViewer(id){
     mine.on('error', fail);
     mine.on('open', () => {
       const conn = mine.connect(id, {reliable:true});
+      let newest = 0;
       const giveUp = setTimeout(() => { if(!conn.open) fail(); }, 10000);
       conn.on('data', async m => {
         const img = await createImageBitmap(new Blob([m.data], {type:m.type}));
         if(mine !== peer) return;
+        if(m.n < newest){ img.close(); return conn.send('ok'); }
+        newest = m.n;
         if(view.width !== img.width || view.height !== img.height){ view.width = img.width; view.height = img.height; }
         clear(); x.drawImage(img,0,0); img.close(); note(''); conn.send('ok');
       });
